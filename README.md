@@ -88,3 +88,7 @@ Hai trovato un problema o hai un'idea? Apri una segnalazione nella sezione **[Is
 ## Per chi vuole guardare il codice
 
 L'intera app è un unico file, `index.html` (HTML, CSS e JavaScript, senza librerie esterne né installazione). Per provarla in locale basta servirla da un indirizzo `https://` o `http://localhost`, perché il microfono non funziona su pagine aperte da file.
+
+## Licenza
+
+Rilasciata con licenza **MIT** (vedi il file [LICENSE](LICENSE)): chiunque può usare, copiare, modificare e ridistribuire il codice, anche per scopi commerciali, mantenendo l'avviso di copyright. Il software è fornito "così com'è", senza garanzie.
