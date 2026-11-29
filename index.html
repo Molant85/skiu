@@ -153,6 +153,24 @@
   .course-item{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:var(--paper)}
   .course-item textarea{margin-top:8px}
 
+  /* STUDIO: corsi, mappe, infografica, ripasso */
+  .side-label{font-family:'IBM Plex Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:1.2px;color:#89A69D;margin:4px 4px 6px 4px}
+  #courseNav{flex:0 0 auto;margin-bottom:14px}
+  .map-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:6px}
+  .map-wrap svg{display:block;min-width:720px;width:100%;height:auto}
+  .info-wrap svg{min-width:0;max-width:760px;margin:0 auto}
+  .seek{margin-left:4px}
+  .quote{border-left:3px solid var(--teal);padding:8px 14px;margin:0 0 10px 0;background:var(--paper);font-style:italic;font-size:14px;line-height:1.6;border-radius:0 6px 6px 0}
+  .quote .hint{font-style:normal}
+  .doc-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px}
+  .doc-bar a.btn{text-decoration:none}
+  .lesson-row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:11px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
+  .lesson-row:hover{background:var(--paper)}
+  .lesson-row:last-child{border-bottom:none}
+  .flash{text-align:center;padding:10px 6px}
+  .flash-q{font-size:18px;font-weight:600;color:var(--teal-deep);line-height:1.5;margin:10px 0 16px 0}
+  .flash-a{font-size:15px;line-height:1.65;background:var(--green-soft);border-radius:8px;padding:12px 14px;margin:0 0 14px 0;text-align:left}
+
   /* RESPONSIVE (dopo le regole base) */
   @media (max-width:820px){
     .app{grid-template-columns:1fr}
@@ -173,6 +191,9 @@
     <p class="brand">Lezioni</p>
     <p class="brand-sub">Registra · Trascrivi · Organizza</p>
     <button class="side-primary" id="newRecBtn" type="button">● Nuova registrazione</button>
+    <p class="side-label" id="coursesLabel" style="display:none;">Corsi</p>
+    <ul class="lib-list" id="courseNav"></ul>
+    <p class="side-label">Lezioni</p>
     <input class="search-input" id="searchInput" type="search" placeholder="Cerca nelle lezioni…">
     <ul class="lib-list" id="libList"></ul>
     <button class="settings-btn" id="openSettingsBtn" type="button">⚙ Impostazioni</button>
@@ -190,6 +211,7 @@
       <button class="stab-btn active" type="button" data-stab="trascrizione">Trascrizione</button>
       <button class="stab-btn" type="button" data-stab="registrazione">Registrazione</button>
       <button class="stab-btn" type="button" data-stab="corsi">Corsi e glossari</button>
+      <button class="stab-btn" type="button" data-stab="google">Google Documenti</button>
     </div>
 
     <div class="stab" id="stab-trascrizione">
@@ -238,6 +260,23 @@
       <p class="hint" id="storageInfo"></p>
     </div>
 
+    <div class="stab" id="stab-google" style="display:none;">
+      <p class="hint" style="margin-top:0;">Per ogni corso l'app crea nel tuo Google Drive un documento (cartella “Lezioni – Sistema di studio”) e lo aggiorna a ogni lezione: date, orari, minuti delle citazioni, mappe mentali, infografiche, glossario. L'app vede solo i file che crea lei.</p>
+      <label class="lbl">Client ID OAuth di Google</label>
+      <input type="text" id="gClientId" placeholder="123456789-xxxx.apps.googleusercontent.com">
+      <button class="btn btn-primary" id="gConnectBtn" type="button" style="width:100%;margin-top:8px;">Collega account Google</button>
+      <p class="status" id="gStatus"></p>
+      <label class="check"><input type="checkbox" id="autoDoc"><span>Aggiorna il documento del corso alla fine di ogni lezione (se l'accesso è scaduto, l'app ti chiede un clic).</span></label>
+      <label class="check"><input type="checkbox" id="docTranscript"><span>Includi anche la trascrizione completa (documento molto più lungo).</span></label>
+      <details><summary>Come ottenere il Client ID (una volta sola, 10 minuti)</summary>
+        <p>1. Vai su <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (es. “Lezioni”).<br>
+        2. <b>API e servizi → Libreria</b>: attiva <b>Google Drive API</b>.<br>
+        3. <b>Schermata consenso OAuth</b>: tipo <b>Esterno</b>, nome app “Lezioni”, la tua email; in <b>Utenti di test</b> aggiungi il tuo indirizzo Gmail.<br>
+        4. <b>Credenziali → Crea credenziali → ID client OAuth</b>, tipo <b>Applicazione web</b>. In <b>Origini JavaScript autorizzate</b> inserisci l'indirizzo dell'app senza percorso, es. <code>https://molant85.github.io</code>.<br>
+        5. Copia l'ID client qui sopra e premi “Collega account Google”. Al primo accesso Google avvisa che l'app non è verificata: è normale per un'app personale in prova, prosegui con “Continua”.</p>
+      </details>
+    </div>
+
     <div class="stab" id="stab-corsi" style="display:none;">
       <p class="hint" style="margin-top:0;">Per ogni corso puoi inserire i termini tecnici (uno per riga, al massimo 100): Transcribe li usa per riconoscerli meglio e gli appunti li usano come glossario.</p>
       <div id="coursesList"></div>
@@ -264,7 +303,8 @@ const TEST = (k, d) => (window['__TEST_'+k] !== undefined ? window['__TEST_'+k] 
 /* ================= IMPOSTAZIONI ================= */
 const LS_KEY = 'lezioni_v1_settings';
 const DEFAULTS = { googleKey:'', groqKey:'', transcribeModel:'gemini-3.5-transcribe', textModel:'gemini-3.6-flash', groqModel:'whisper-large-v3-turbo',
-  engineOrder:'gemini_groq', mode:'smart', language:'it-IT', chunkMin:30, livePreview:false, autoOrganize:true, courses:[] };
+  engineOrder:'gemini_groq', mode:'smart', language:'it-IT', chunkMin:30, livePreview:false, autoOrganize:true, courses:[],
+  gClientId:'', autoDoc:true, docTranscript:false, driveFolderId:'' };
 function loadCfg(){ try{ return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(LS_KEY)||'{}')); }catch(e){ return Object.assign({}, DEFAULTS); } }
 function saveCfg(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(cfg)); }catch(e){ console.error(e); } }
 let cfg = loadCfg();
@@ -332,6 +372,9 @@ async function refreshSearchText(recId){
 /* ================= LIBRERIA ================= */
 function renderLibrary(){
   const q = ($('#searchInput').value||'').trim().toLowerCase();
+  const cn = $('#courseNav'); $('#coursesLabel').style.display = cfg.courses.length ? 'block' : 'none';
+  cn.innerHTML = cfg.courses.map(c=>{ const k = recordings.filter(r=>r.courseId===c.id).length; const cs = getCS(c.id);
+    return '<li class="lib-item'+(view.name==='course'&&view.id===c.id?' active':'')+'" data-cid="'+esc(c.id)+'"><div class="lib-title"><span>📚 '+esc(c.name)+'</span></div><div class="lib-meta">'+k+(k===1?' lezione':' lezioni')+(courseBusy[c.id]||docBusy[c.id]?' · aggiornamento…':cs.docPending&&cfg.gClientId&&cs.docAt?' · doc da aggiornare':'')+'</div></li>'; }).join('');
   const ul = $('#libList'); ul.innerHTML='';
   const list = recordings.filter(r => !q || (r.title+' '+courseName(r.courseId)+' '+(r.searchText||'')).toLowerCase().includes(q));
   if(!list.length){ ul.innerHTML = '<li class="lib-empty">'+(recordings.length?'Nessun risultato.':'Ancora nessuna lezione.')+'</li>'; return; }
@@ -393,6 +436,7 @@ async function importAudioFiles(files, title, courseId){
         const ctx = new (window.AudioContext||window.webkitAudioContext)({ sampleRate:16000 });
         audio = await ctx.decodeAudioData(await file.arrayBuffer()); try{ ctx.close(); }catch(e){}
       }catch(e){ throw new Error('“'+file.name+'” non è leggibile dal browser (formato non supportato o file troppo grande).'); }
+      if(f===0 && file.lastModified) rec.startedAt = new Date(file.lastModified - audio.duration*1000).toISOString();   // stima: il file viene salvato a fine registrazione
       const n = audio.length, ch = audio.numberOfChannels, mono = new Float32Array(n);
       for(let c=0;c<ch;c++){ const d = audio.getChannelData(c); for(let i=0;i<n;i++) mono[i] += d[i]/ch; }
       for(let start=0; start<n; start+=chunkSamples){
@@ -791,20 +835,28 @@ async function organizeRecording(recId, manual){
   if(tx.replace(/\[Parte[^\]]*\]/g,'').trim().length < 40){ orgErrors[recId] = 'Trascrizione troppo breve per generare appunti.'; renderDetailParts(); return; }
   organizing[recId] = true; delete orgErrors[recId]; renderDetailParts();
   const vocab = courseVocab(rec.courseId); const cn = courseName(rec.courseId);
+  const tr = transcriptWithRefs(segs);
   const system =
     'Sei un assistente per lo studio. Ricevi la trascrizione di una lezione di un corso di formazione'+(cn?' ("'+cn+'")':'')+'. '+
-    'Produci appunti chiari in italiano, fedeli al contenuto: non inventare nulla che non sia nella trascrizione. '+
+    'Produci appunti chiari in italiano, fedeli al contenuto: non inventare nulla che non sia nella trascrizione. Organizza sempre per argomento. '+
     (vocab.length?'Termini tecnici del corso (usa questa grafia): '+vocab.join(', ')+'. ':'')+
+    'Ogni paragrafo della trascrizione inizia con un riferimento tipo [P2.5 ≈00:34:10]. Nei campi "rif" scrivi SOLO il codice (es. "P2.5") del paragrafo in cui il concetto viene introdotto. '+
     'Rispondi SOLO con un oggetto JSON con queste chiavi: '+
-    '"titolo" (stringa breve), "riassunto" (stringa, 5-10 righe), "punti_chiave" (array di stringhe), '+
-    '"argomenti" (array di oggetti {"titolo","sintesi","punti":[stringhe]}), "glossario" (array di {"termine","definizione"}), '+
-    '"domande_ripasso" (array di {"domanda","risposta"}, 6-10 elementi), "da_approfondire" (array di stringhe), "compiti_e_scadenze" (array di stringhe, vuoto se non ce ne sono).';
+    '"titolo" (stringa breve), "in_una_frase" (una frase che dice di cosa parla la lezione), "riassunto" (stringa, 5-10 righe), "punti_chiave" (array di 4-6 stringhe), '+
+    '"argomenti" (array, nell\'ordine della lezione, di {"titolo","sintesi","rif","punti":[{"testo","rif"}]}, 3-8 punti ciascuno), '+
+    '"citazioni" (array di 3-8 {"testo","rif","contesto"}: frasi importanti del docente riportate quasi alla lettera, "contesto" = perché conta), '+
+    '"glossario" (array di {"termine","definizione","rif"}), "domande_ripasso" (array di {"domanda","risposta"}, 6-10 elementi), '+
+    '"da_approfondire" (array di stringhe), "compiti_e_scadenze" (array di stringhe, vuoto se non ce ne sono).';
   try{
-    const text = await geminiGenerate({ system, contents:[{role:'user', parts:[{text:'TRASCRIZIONE DELLA LEZIONE:\n\n'+tx}]}], json:true });
+    const text = await geminiGenerate({ system, contents:[{role:'user', parts:[{text:'TRASCRIZIONE DELLA LEZIONE:\n\n'+tr.text}]}], json:true, maxOut:16000 });
     const notes = parseJsonLoose(text);
-    rec.notes = notes; rec.notesAt = new Date().toISOString();
+    rec.notes = notes; rec.refs = tr.refs; rec.notesAt = new Date().toISOString();
     if(rec.titleAuto !== false && notes.titolo && /^Lezione del /.test(rec.title)) rec.title = notes.titolo;
     await dbPut('recordings', rec); await refreshSearchText(recId); await refreshRecordings();
+    organizing[recId] = false;
+    if(view.name==='detail' && view.id===recId) renderDetailAll();
+    afterLessonOrganized(recId);
+    return;
   }catch(e){ orgErrors[recId] = String(e.message||e); }
   organizing[recId] = false;
   if(view.name==='detail' && view.id===recId) renderDetailAll();
@@ -843,7 +895,7 @@ async function renderDetailAll(first){
   if(view.name!=='detail') return;
   const rec = await dbGet('recordings', view.id); if(!rec) return;
   const segs = await getSegments(view.id);
-  const meta = [fmtDate(rec.createdAt), courseName(rec.courseId), fmtTime(rec.durationMs||0), segs.length+(segs.length===1?' parte':' parti')].filter(Boolean);
+  const meta = [lessonDate(rec), courseName(rec.courseId), fmtTime(rec.durationMs||0), segs.length+(segs.length===1?' parte':' parti')].filter(Boolean);
   $('#detHead').innerHTML =
     '<input type="text" id="detTitle" value="'+esc(rec.title)+'">'+
     '<div class="det-meta">'+meta.map(esc).join(' · ')+(rec.recovered?' <span class="chip chip-wait">recuperata dopo un\'interruzione</span>':'')+'</div>'+
@@ -851,7 +903,8 @@ async function renderDetailAll(first){
     '<button class="btn btn-sm" data-action="exportMd" type="button">Esporta .md</button><button class="btn btn-sm" data-action="print" type="button">Stampa / PDF</button>'+
     '<button class="btn btn-sm" data-action="deleteRec" type="button" style="color:var(--rec);">Elimina</button></div>';
   if(first || !$('#playerSel')) buildPlayer(segs);
-  $('#tabsBar').innerHTML = [['notes','Appunti'],['transcript','Trascrizione'],['parts','Parti'],['chat','Chiedi alla lezione']]
+  if(rec.courseId) $('#detHead').insertAdjacentHTML('beforeend', '<div class="card" id="docBox" data-cid="'+esc(rec.courseId)+'" style="padding:12px 16px;"><div class="doc-bar" style="margin-bottom:6px;"><span>Corso: <b>'+esc(courseName(rec.courseId))+'</b></span><button class="btn btn-sm" data-action="openCourse" data-cid="'+esc(rec.courseId)+'" type="button">Mappa del corso e ripasso</button></div><div id="docInner" data-cid="'+esc(rec.courseId)+'">'+docBoxHtml(rec.courseId)+'</div></div>');
+  $('#tabsBar').innerHTML = [['notes','Appunti'],['map','Mappa'],['info','Infografica'],['transcript','Trascrizione'],['parts','Parti'],['chat','Chiedi alla lezione']]
     .map(([k,l])=>'<button class="tab'+(view.tab===k?' active':'')+'" data-action="tab" data-tab="'+k+'" type="button">'+l+'</button>').join('');
   await renderTabBody(rec, segs);
 }
@@ -867,10 +920,15 @@ async function renderTabBody(rec, segs){
   if(tab==='notes'){
     const done = segs.filter(s=>s.tstatus==='done').length;
     if(organizing[rec.id]) host.innerHTML = '<div class="card"><p class="empty"><span class="spinner"></span> Sto organizzando gli appunti…</p></div>';
-    else if(rec.notes) host.innerHTML = '<div class="card">'+(orgErrors[rec.id]?'<div class="banner banner-warn">'+esc(orgErrors[rec.id])+'</div>':'')+notesHtml(rec.notes)+'</div>';
+    else if(rec.notes) host.innerHTML = '<div class="card">'+(orgErrors[rec.id]?'<div class="banner banner-warn">'+esc(orgErrors[rec.id])+'</div>':'')+notesHtml(rec.notes, rec, segs)+'</div>';
     else host.innerHTML = '<div class="card"><p class="empty">'+(orgErrors[rec.id]?'<b style="color:var(--rec)">'+esc(orgErrors[rec.id])+'</b><br>':'')+
       (segs.length && done===segs.length ? 'Trascrizione completata. Premi “Genera appunti” per ottenere riassunto, glossario e domande di ripasso.'
         : 'Trascrizione in corso: '+done+' parti su '+segs.length+'. Gli appunti si generano da soli quando è tutto pronto'+(cfg.autoOrganize?'.':' (oppure premi “Genera appunti”).'))+'</p></div>';
+  }else if(tab==='map' || tab==='info'){
+    if(!rec.notes){ host.innerHTML = '<div class="card"><p class="empty">'+(tab==='map'?'La mappa mentale':'L\'infografica')+' si crea insieme agli appunti.</p></div>'; return; }
+    const g = tab==='map' ? lessonMap(rec) : infographicSvg(rec, segs);
+    host.innerHTML = '<div class="card"><div class="det-actions"><button class="btn btn-sm" data-action="'+(tab==='map'?'dlMap':'dlInfo')+'" type="button">Scarica immagine</button></div>'+
+      '<div class="map-wrap'+(tab==='info'?' info-wrap':'')+'">'+g.svg+'</div>'+(tab==='map'?'<p class="hint">Gli argomenti seguono l\'ordine della lezione; il tempo accanto è stimato dalla trascrizione.</p>':'')+'</div>';
   }else if(tab==='transcript'){
     if(!segs.some(s=>s.transcript)){ host.innerHTML = '<div class="card"><p class="empty">La trascrizione non è ancora disponibile. Controlla lo stato nella scheda “Parti”.</p></div>'; return; }
     host.innerHTML = '<div class="card">'+segs.map(sg=>{
@@ -898,14 +956,17 @@ function toParagraphs(text){
   return paras;
 }
 function paraOffsets(paras, durMs){ const total = paras.reduce((a,p)=>a+p.length,0)||1; let acc=0; return paras.map(p=>{ const o=acc/total*durMs; acc+=p.length; return o; }); }
-function notesHtml(n){
+function notesHtml(n, rec, segs, mode){
   const sec = (t,b) => b ? '<section class="note-sec"><h4>'+t+'</h4>'+b+'</section>' : '';
-  const ul = (a) => (a && a.length) ? '<ul>'+a.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>' : '';
+  const ref = (rif) => !rec ? '' : mode==='print' ? (refLabel(rec, segs||[], rif, true) ? ' <span class="ref">('+esc(refLabel(rec, segs||[], rif, true))+')</span>' : '') : refBtn(rec, rif);
+  const ul = (a) => (a && a.length) ? '<ul>'+a.map(x=>{ x = pt(x); return '<li>'+esc(x.testo)+(x.rif?' '+ref(x.rif):'')+'</li>'; }).join('')+'</ul>' : '';
   let h = '';
+  if(n.in_una_frase) h += sec('In una frase','<p><b>'+esc(n.in_una_frase)+'</b></p>');
   if(n.riassunto) h += sec('Riassunto','<p>'+esc(n.riassunto)+'</p>');
   h += sec('Punti chiave', ul(n.punti_chiave));
-  if(n.argomenti && n.argomenti.length) h += sec('Argomenti', n.argomenti.map(a=>'<div class="topic"><b>'+esc(a.titolo)+'</b><p>'+esc(a.sintesi)+'</p>'+ul(a.punti)+'</div>').join(''));
-  if(n.glossario && n.glossario.length) h += sec('Glossario','<dl>'+n.glossario.map(g=>'<dt>'+esc(g.termine)+'</dt><dd>'+esc(g.definizione)+'</dd>').join('')+'</dl>');
+  if(n.argomenti && n.argomenti.length) h += sec('Argomenti', n.argomenti.map(a=>'<div class="topic"><b>'+esc(a.titolo)+'</b> '+ref(a.rif)+'<p>'+esc(a.sintesi)+'</p>'+ul(a.punti)+'</div>').join(''));
+  if(n.citazioni && n.citazioni.length) h += sec('Citazioni del docente', n.citazioni.map(c=>'<blockquote class="quote">“'+esc(c.testo)+'” '+ref(c.rif)+(c.contesto?'<br><span class="hint">'+esc(c.contesto)+'</span>':'')+'</blockquote>').join(''));
+  if(n.glossario && n.glossario.length) h += sec('Glossario','<dl>'+n.glossario.map(g=>'<dt>'+esc(g.termine)+' '+ref(g.rif)+'</dt><dd>'+esc(g.definizione)+'</dd>').join('')+'</dl>');
   if(n.domande_ripasso && n.domande_ripasso.length) h += sec('Domande di ripasso (clicca per la risposta)', n.domande_ripasso.map(q=>'<details><summary>'+esc(q.domanda)+'</summary><p>'+esc(q.risposta)+'</p></details>').join(''));
   h += sec('Da approfondire', ul(n.da_approfondire)); h += sec('Compiti e scadenze', ul(n.compiti_e_scadenze));
   return h || '<p class="empty">Nessun contenuto.</p>';
@@ -938,10 +999,12 @@ function seekTo(idx, sec){ loadPart(idx, sec, true); const p = $('#playerHost');
 /* ================= ESPORTAZIONE ================= */
 function notesMarkdown(n){
   let m = '';
-  const list = (a)=> (a||[]).map(x=>'- '+x).join('\n')+'\n';
+  const list = (a)=> (a||[]).map(x=>'- '+pt(x).testo).join('\n')+'\n';
+  if(n.in_una_frase) m += '> '+n.in_una_frase+'\n\n';
   if(n.riassunto) m += '## Riassunto\n\n'+n.riassunto+'\n\n';
   if(n.punti_chiave && n.punti_chiave.length) m += '## Punti chiave\n\n'+list(n.punti_chiave)+'\n';
   if(n.argomenti && n.argomenti.length){ m += '## Argomenti\n\n'; n.argomenti.forEach(a=>{ m += '### '+a.titolo+'\n\n'+a.sintesi+'\n\n'+((a.punti&&a.punti.length)?list(a.punti)+'\n':''); }); }
+  if(n.citazioni && n.citazioni.length) m += '## Citazioni del docente\n\n'+n.citazioni.map(c=>'> “'+c.testo+'”'+(c.contesto?' — '+c.contesto:'')).join('\n\n')+'\n\n';
   if(n.glossario && n.glossario.length) m += '## Glossario\n\n'+n.glossario.map(g=>'- **'+g.termine+'**: '+g.definizione).join('\n')+'\n\n';
   if(n.domande_ripasso && n.domande_ripasso.length) m += '## Domande di ripasso\n\n'+n.domande_ripasso.map((q,i)=>(i+1)+'. '+q.domanda+'\n   - Risposta: '+q.risposta).join('\n')+'\n\n';
   if(n.da_approfondire && n.da_approfondire.length) m += '## Da approfondire\n\n'+list(n.da_approfondire)+'\n';
@@ -959,8 +1022,8 @@ async function printRecording(id){
   const rec = await dbGet('recordings', id); const segs = await getSegments(id);
   const w = window.open('', '_blank'); if(!w){ alert('Il browser ha bloccato la finestra di stampa: consenti i pop-up e riprova.'); return; }
   const tx = segs.map(sg=>'<h3>Parte '+(sg.idx+1)+' — da '+fmtClock(sg.startOffsetMs)+'</h3>'+toParagraphs(sg.transcript||'').map(p=>'<p>'+esc(p)+'</p>').join('')).join('');
-  w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>'+esc(rec.title)+'</title><style>body{font-family:-apple-system,"Segoe UI",Inter,Arial,sans-serif;color:#1E2A36;max-width:760px;margin:0 auto;padding:40px 48px;line-height:1.6}h1{font-size:22px;color:#123B4C;margin:0 0 4px}h3{font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:#1F6F8B;margin:22px 0 6px}h4{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:#1F6F8B;margin:18px 0 6px}p,li,dd{font-size:13.5px}.meta{font-size:12px;color:#5C6B7A;border-bottom:2px solid #123B4C;padding-bottom:10px;margin-bottom:16px}.topic{margin-bottom:10px}dt{font-weight:600}dd{margin:0 0 6px}details{margin-bottom:6px}details p{margin:4px 0}summary{font-weight:500}</style></head><body><h1>'+esc(rec.title)+'</h1><div class="meta">'+esc([fmtDate(rec.createdAt), courseName(rec.courseId), fmtTime(rec.durationMs||0)].filter(Boolean).join(' · '))+'</div>'+
-    (rec.notes ? notesHtml(rec.notes).replace(/<details>/g,'<details open>') : '')+'<h4 style="margin-top:28px">Trascrizione</h4>'+tx+'</body></html>');
+  w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>'+esc(rec.title)+'</title><style>body{font-family:-apple-system,"Segoe UI",Inter,Arial,sans-serif;color:#1E2A36;max-width:760px;margin:0 auto;padding:40px 48px;line-height:1.6}h1{font-size:22px;color:#123B4C;margin:0 0 4px}h3{font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:#1F6F8B;margin:22px 0 6px}h4{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:#1F6F8B;margin:18px 0 6px}p,li,dd{font-size:13.5px}.meta{font-size:12px;color:#5C6B7A;border-bottom:2px solid #123B4C;padding-bottom:10px;margin-bottom:16px}.topic{margin-bottom:10px}dt{font-weight:600}dd{margin:0 0 6px}details{margin-bottom:6px}details p{margin:4px 0}summary{font-weight:500}.ref{color:#5C6B7A;font-size:11.5px}.quote{border-left:3px solid #1F6F8B;padding:4px 12px;margin:0 0 10px;font-style:italic}.hint{color:#5C6B7A;font-size:12px;font-style:normal}</style></head><body><h1>'+esc(rec.title)+'</h1><div class="meta">'+esc([fmtDate(rec.createdAt), courseName(rec.courseId), fmtTime(rec.durationMs||0)].filter(Boolean).join(' · '))+'</div>'+
+    (rec.notes ? infographicSvg(rec, segs).svg.replace('<svg ','<svg style="width:100%;height:auto;margin:10px 0 18px;" ')+notesHtml(rec.notes, rec, segs, 'print').replace(/<details>/g,'<details open>')+'<h4>Mappa mentale</h4>'+lessonMap(rec).svg.replace('<svg ','<svg style="width:100%;height:auto;" ') : '')+'<h4 style="margin-top:28px">Trascrizione</h4>'+tx+'</body></html>');
   w.document.close(); w.focus(); setTimeout(()=>{ try{ w.print(); }catch(e){} }, 350);
 }
 async function deleteRecording(id){
@@ -984,6 +1047,8 @@ async function fillSettings(){
   ['googleKeyStatus','groqKeyStatus'].forEach(i=>{ $('#'+i).textContent=''; $('#'+i).className='status'; });
   ['engineOrder','mode','language','transcribeModel','textModel','groqModel'].forEach(k=>{ $('#'+k).value = cfg[k]; });
   $('#chunkMin').value = cfg.chunkMin; $('#livePreview').checked = !!cfg.livePreview; $('#autoOrganize').checked = !!cfg.autoOrganize;
+  $('#gClientId').value = cfg.gClientId; $('#autoDoc').checked = !!cfg.autoDoc; $('#docTranscript').checked = !!cfg.docTranscript;
+  setStatus('gStatus', validToken() ? 'ok' : 'pend', validToken() ? '✓ Account Google collegato' : (cfg.gClientId ? 'Client ID salvato. Premi “Collega account Google”.' : ''));
   renderCoursesList();
   try{ const e = await navigator.storage.estimate(); $('#storageInfo').textContent = 'Spazio usato da questa app: '+(e.usage/1048576).toFixed(1)+' MB su circa '+Math.round(e.quota/1048576)+' MB disponibili.'; }catch(err){ $('#storageInfo').textContent=''; }
 }
@@ -1008,8 +1073,367 @@ function renderCoursesList(){
   host.innerHTML = cfg.courses.length ? cfg.courses.map(c=>'<div class="course-item" data-cid="'+esc(c.id)+'"><input type="text" class="c-name" value="'+esc(c.name)+'" placeholder="Nome del corso"><textarea class="c-vocab" placeholder="Un termine per riga (max 100)">'+esc(c.vocab||'')+'</textarea><button class="link-btn c-del" type="button" style="margin-top:6px;">Elimina corso</button></div>').join('') : '<p class="hint">Nessun corso. Aggiungine uno per usare un glossario dedicato.</p>';
 }
 
+/* ================= RIFERIMENTI TEMPORALI ================= */
+const pt = (x) => typeof x==='string' ? {testo:x} : (x||{});
+function transcriptWithRefs(segs){
+  const refs = {};
+  const text = segs.map(sg=>{
+    const paras = toParagraphs(sg.transcript||''); const offs = paraOffsets(paras, sg.durationMs);
+    return '[Parte '+(sg.idx+1)+']\n'+paras.map((p,i)=>{ const id='P'+(sg.idx+1)+'.'+(i+1); refs[id]=Math.round(sg.startOffsetMs+offs[i]); return '['+id+' ≈'+fmtClock(refs[id])+'] '+p; }).join('\n');
+  }).join('\n\n');
+  return { text, refs };
+}
+function lessonStart(rec){ const s = rec.startedAt || (rec.imported ? null : rec.createdAt); return s ? new Date(s).getTime() : null; }
+function lessonDate(rec){ return fmtDate(lessonStart(rec) || rec.createdAt); }
+function refMs(rec, rif){ if(!rif || !rec || !rec.refs) return null; const k = String(rif).replace(/[\[\]]/g,'').trim().split(/\s/)[0]; return rec.refs[k]!=null ? rec.refs[k] : null; }
+function partOf(segs, ms){ let p = segs[0]; for(const s of segs){ if(ms >= s.startOffsetMs) p = s; } return p; }
+function refLabel(rec, segs, rif, long){
+  const ms = refMs(rec, rif); if(ms==null) return '';
+  const sg = partOf(segs, ms); let t = 'Parte '+(sg ? sg.idx+1 : 1)+' · min ≈'+fmtClock(ms);
+  const st = lessonStart(rec); if(long && st) t += ' · ore ≈'+new Date(st+ms).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  return t;
+}
+function refBtn(rec, rif){ const ms = refMs(rec, rif); return ms==null ? '' : '<button class="seek" data-action="seekMs" data-ms="'+ms+'" type="button" title="Ascolta da qui (tempo stimato)">▶ ≈'+fmtClock(ms)+'</button>'; }
+async function seekMs(ms){ const segs = await getSegments(view.id); const sg = partOf(segs, ms); if(sg) seekTo(sg.idx, Math.max(0, Math.floor((ms-sg.startOffsetMs)/1000))); }
+
+/* ================= GRAFICA: MAPPE E INFOGRAFICA (SVG) ================= */
+const PALETTE = ['#1F6F8B','#2F7D64','#B4662A','#7A4E9C','#B03A48','#3D6FB6','#6B7A2A','#A0522D','#2B7A8C','#8A5A2B'];
+const FONT = 'Arial, Helvetica, sans-serif';
+function wrapLines(text, maxChars, maxLines){
+  const words = String(text||'').replace(/\s+/g,' ').trim().split(' '); const lines = []; let cur = '';
+  for(const w of words){
+    if(!cur) cur = w; else if((cur+' '+w).length <= maxChars) cur += ' '+w; else { lines.push(cur); cur = w; }
+    if(lines.length === maxLines) break;
+  }
+  if(lines.length < maxLines && cur) lines.push(cur);
+  const joined = lines.join(' ');
+  if(joined.length < String(text||'').replace(/\s+/g,' ').trim().length && lines.length){ let l = lines[lines.length-1]; if(l.length > maxChars-1) l = l.slice(0, maxChars-1); lines[lines.length-1] = l.replace(/[\s,.;:]+$/,'')+'…'; }
+  return lines.map(l => l.length > maxChars+6 ? l.slice(0, maxChars)+'…' : l);
+}
+function svgText(x, y, lines, o){
+  o = o || {}; const lh = o.lh || 16;
+  return '<text x="'+x+'" y="'+y+'" font-family="'+FONT+'" font-size="'+(o.size||13)+'" fill="'+(o.fill||'#1E2A36')+'"'+(o.weight?' font-weight="'+o.weight+'"':'')+(o.anchor?' text-anchor="'+o.anchor+'"':'')+'>'+
+    lines.map((l,i)=>'<tspan x="'+x+'" dy="'+(i?lh:0)+'">'+esc(l)+'</tspan>').join('')+'</text>';
+}
+/* mappa mentale orizzontale: radice → argomenti → punti */
+function mindMapSvg(rootLabel, branches){
+  const W = 1000, rowH = 46, pad = 24;
+  const rowsOf = b => Math.max(1, (b.sub||[]).length);
+  const totalRows = branches.reduce((a,b)=>a+rowsOf(b),0) || 1;
+  const H = Math.max(totalRows*rowH + pad*2, 220);
+  const rootLines = wrapLines(rootLabel, 20, 4); const rootH = rootLines.length*20+24; const rootY = H/2;
+  let out = '', links = '', y = pad;
+  out += '<rect x="16" y="'+(rootY-rootH/2)+'" width="210" height="'+rootH+'" rx="12" fill="#123B4C"/>'+
+    svgText(121, rootY-rootH/2+12+15, rootLines, {size:15, fill:'#fff', weight:700, anchor:'middle', lh:20});
+  branches.forEach((b,bi)=>{
+    const col = PALETTE[bi % PALETTE.length]; const h = rowsOf(b)*rowH; const cy = y + h/2;
+    const bl = wrapLines(b.label, 27, 2); const lines = b.tag ? bl.concat([b.tag]) : bl; const bh = lines.length*17+16;
+    links += '<path d="M226 '+rootY+' C 250 '+rootY+', 240 '+cy+', 266 '+cy+'" stroke="'+col+'" stroke-width="2.5" fill="none"/>';
+    out += '<rect x="266" y="'+(cy-bh/2)+'" width="250" height="'+bh+'" rx="10" fill="'+col+'"/>'+
+      svgText(280, cy-bh/2+8+13, bl, {size:13.5, fill:'#fff', weight:700, lh:17});
+    if(b.tag) out += svgText(280, cy-bh/2+8+13+bl.length*17, [b.tag], {size:11.5, fill:'#EAF2F5'});
+    (b.sub||[]).forEach((s,si)=>{
+      const ly = y + rowH*(si+0.5); const sl = wrapLines(s.label, 56, 2); const sh = sl.length*16+12;
+      links += '<path d="M516 '+cy+' C 540 '+cy+', 536 '+ly+', 560 '+ly+'" stroke="'+col+'" stroke-width="1.6" fill="none" opacity=".75"/>';
+      out += '<rect x="560" y="'+(ly-sh/2)+'" width="424" height="'+sh+'" rx="8" fill="'+col+'" fill-opacity=".09" stroke="'+col+'" stroke-opacity=".35"/>'+
+        svgText(572, ly-sh/2+6+12.5, sl, {size:12.5, fill:'#1E2A36', lh:16});
+    });
+    y += h;
+  });
+  return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><rect width="'+W+'" height="'+H+'" fill="#fff"/>'+links+out+'</svg>', w:W, h:H };
+}
+function lessonMap(rec){
+  const n = rec.notes || {}; let branches = (n.argomenti||[]).map(a=>{ const ms = refMs(rec, a.rif); return { label:a.titolo, tag: ms!=null ? '⏱ ≈'+fmtClock(ms) : '', sub:(a.punti||[]).slice(0,8).map(p=>({label:pt(p).testo})) }; });
+  if(!branches.length && n.punti_chiave) branches = [{ label:'Punti chiave', sub:n.punti_chiave.slice(0,10).map(p=>({label:pt(p).testo})) }];
+  return mindMapSvg(rec.title, branches);
+}
+function courseMapSvg(courseId){
+  const cs = getCS(courseId); const m = cs.map; if(!m || !m.argomenti) return null;
+  return mindMapSvg(courseName(courseId) || 'Corso', m.argomenti.map(a=>({ label:a.titolo, sub:(a.sottoargomenti||[]).slice(0,10).map(s=>({ label:s.titolo+((s.lezioni&&s.lezioni.length)?'  (L'+s.lezioni.join(', L')+')':'') })) })));
+}
+/* infografica di fine lezione */
+function infographicSvg(rec, segs){
+  const n = rec.notes || {}; const W = 1000, M = 40; let y = 0; let s = '';
+  const st = lessonStart(rec);
+  const meta = [lessonDate(rec), st ? 'inizio ore '+new Date(st).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) : '', 'durata '+fmtTime(rec.durationMs||0), segs.length+(segs.length===1?' parte':' parti')].filter(Boolean).join('  ·  ');
+  const tl = wrapLines(rec.title, 44, 2);
+  const headH = 104 + tl.length*34;
+  s += '<rect width="'+W+'" height="'+headH+'" fill="#123B4C"/>';
+  s += svgText(M, 46, [(courseName(rec.courseId)||'Lezione').toUpperCase()], {size:13, fill:'#9FC1B8', weight:700});
+  s += svgText(M, 88, tl, {size:28, fill:'#fff', weight:700, lh:34});
+  s += svgText(M, 88+tl.length*34, [meta], {size:14, fill:'#CFE3DC'});
+  y = headH + 28;
+  const frase = n.in_una_frase || String(n.riassunto||'').split(/(?<=[.!?])\s/)[0] || '';
+  if(frase){
+    const fl = wrapLines(frase, 88, 3); const fh = fl.length*24+50;
+    s += '<rect x="'+M+'" y="'+y+'" width="'+(W-2*M)+'" height="'+fh+'" rx="12" fill="#D7ECE3"/>';
+    s += svgText(M+22, y+28, ['IN UNA FRASE'], {size:11.5, fill:'#2F7D64', weight:700});
+    s += svgText(M+22, y+54, fl, {size:17, fill:'#123B4C', lh:24});
+    y += fh + 24;
+  }
+  const stats = [[fmtTime(rec.durationMs||0),'durata'],[String((n.argomenti||[]).length),'argomenti'],[String((n.glossario||[]).length),'termini'],[String((n.domande_ripasso||[]).length),'domande di ripasso']];
+  const tw = (W-2*M-3*16)/4;
+  stats.forEach((t,i)=>{ const x = M+i*(tw+16); s += '<rect x="'+x+'" y="'+y+'" width="'+tw+'" height="86" rx="12" fill="#F3F6F8" stroke="#D7E0E6"/>'+svgText(x+18, y+44, [t[0]], {size:28, fill:'#1F6F8B', weight:700})+svgText(x+18, y+68, [t[1]], {size:12.5, fill:'#5C6B7A'}); });
+  y += 86 + 34;
+  const sec = (title) => { s += svgText(M, y, [title], {size:12, fill:'#1F6F8B', weight:700}); s += '<rect x="'+M+'" y="'+(y+8)+'" width="'+(W-2*M)+'" height="2" fill="#D7E0E6"/>'; y += 34; };
+  const pk = (n.punti_chiave||[]).slice(0,6);
+  if(pk.length){
+    sec('PUNTI CHIAVE');
+    pk.forEach((p,i)=>{ const l = wrapLines(pt(p).testo, 84, 2); s += '<circle cx="'+(M+14)+'" cy="'+(y-5)+'" r="13" fill="#1F6F8B"/>'+svgText(M+14, y, [String(i+1)], {size:13, fill:'#fff', weight:700, anchor:'middle'})+svgText(M+40, y, l, {size:15, lh:20}); y += l.length*20 + 16; });
+    y += 14;
+  }
+  const topics = (n.argomenti||[]).map(a=>({a, ms:refMs(rec,a.rif)})).slice(0,8);
+  if(topics.length){
+    sec('PERCORSO DELLA LEZIONE');
+    const startY = y; const items = [];
+    topics.forEach((t,i)=>{ const tl2 = wrapLines(t.a.titolo, 62, 2); const sl = wrapLines(t.a.sintesi, 86, 2); items.push({t, tl2, sl, y}); y += tl2.length*19 + sl.length*17 + 22; });
+    s += '<rect x="'+(M+104)+'" y="'+(startY-14)+'" width="3" height="'+(y-startY)+'" fill="#D7E0E6"/>';
+    items.forEach((it,i)=>{ const col = PALETTE[i % PALETTE.length];
+      s += svgText(M, it.y, [it.t.ms!=null ? '≈'+fmtClock(it.t.ms) : ''], {size:12.5, fill:'#5C6B7A'});
+      s += '<circle cx="'+(M+105.5)+'" cy="'+(it.y-5)+'" r="8" fill="'+col+'"/>';
+      s += svgText(M+128, it.y, it.tl2, {size:15, weight:700, fill:'#123B4C', lh:19});
+      s += svgText(M+128, it.y+it.tl2.length*19, it.sl, {size:13, fill:'#5C6B7A', lh:17}); });
+    y += 10;
+  }
+  const gl = (n.glossario||[]).slice(0,14);
+  if(gl.length){
+    sec('PAROLE DA SAPERE'); let x = M; const ch = 34;
+    gl.forEach(g=>{ const label = String(g.termine||'').slice(0,40); const w = label.length*7.6+28; if(x+w > W-M){ x = M; y += ch+10; } s += '<rect x="'+x+'" y="'+(y-22)+'" width="'+w+'" height="'+ch+'" rx="17" fill="#EAF2F5" stroke="#B9D3E0"/>'+svgText(x+14, y, [label], {size:13.5, fill:'#123B4C', weight:700}); x += w+10; });
+    y += ch + 20;
+  }
+  const todo = (n.compiti_e_scadenze||[]).slice(0,5);
+  if(todo.length){ sec('DA FARE'); todo.forEach(t=>{ const l = wrapLines(t, 86, 2); s += '<rect x="'+M+'" y="'+(y-13)+'" width="14" height="14" rx="3" fill="none" stroke="#B4662A" stroke-width="2"/>'+svgText(M+26, y, l, {size:14.5, lh:19}); y += l.length*19 + 12; }); y += 10; }
+  y += 10; s += '<rect y="'+y+'" width="'+W+'" height="44" fill="#F3F6F8"/>'+svgText(M, y+27, ['Infografica generata da Lezioni · '+new Date().toLocaleDateString('it-IT')], {size:12, fill:'#5C6B7A'});
+  const H = y + 44;
+  return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><rect width="'+W+'" height="'+H+'" fill="#fff"/>'+s+'</svg>', w:W, h:H };
+}
+function svgToPng(g, scale){
+  scale = scale || 1.5;
+  return new Promise((res, rej)=>{
+    const img = new Image();
+    img.onload = () => { try{ const c = document.createElement('canvas'); c.width = Math.round(g.w*scale); c.height = Math.round(g.h*scale); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL('image/png')); }catch(e){ rej(e); } };
+    img.onerror = () => rej(new Error('Impossibile creare l\'immagine.'));
+    img.src = 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(g.svg);
+  });
+}
+async function downloadGraphic(g, name){ const url = await svgToPng(g, 2); const blob = await (await fetch(url)).blob(); downloadBlob(blob, name); }
+
+/* ================= CORSI: STATO, MAPPA DEL CORSO, RIPASSO ================= */
+const CS_KEY = (id) => 'lezioni_v1_course_'+id;
+function getCS(id){ try{ return JSON.parse(localStorage.getItem(CS_KEY(id))||'{}'); }catch(e){ return {}; } }
+function setCS(id, patch){ const s = Object.assign(getCS(id), patch); try{ localStorage.setItem(CS_KEY(id), JSON.stringify(s)); }catch(e){} return s; }
+function courseLessons(id){ return recordings.filter(r=>r.courseId===id && r.status==='recorded').sort((a,b)=>(lessonStart(a)||Date.parse(a.createdAt))-(lessonStart(b)||Date.parse(b.createdAt))); }
+const courseBusy = {};
+async function updateCourseMap(courseId){
+  const lessons = courseLessons(courseId).filter(r=>r.notes); if(!lessons.length) return;
+  courseBusy[courseId] = 'Aggiorno la mappa del corso…'; refreshCourseUI(courseId);
+  try{
+    const input = lessons.map((r,i)=>({ lezione:i+1, data:lessonDate(r), titolo:r.title, argomenti:(r.notes.argomenti||[]).map(a=>({ titolo:a.titolo, punti:(a.punti||[]).map(p=>pt(p).testo).slice(0,8) })) }));
+    const system = 'Costruisci la mappa concettuale di un intero corso di formazione ("'+courseName(courseId)+'") a partire dagli argomenti delle sue lezioni. '+
+      'Raggruppa per ARGOMENTO e non per lezione: unisci gli argomenti simili trattati in lezioni diverse e indica in quali lezioni compaiono (numeri). Non inventare contenuti. '+
+      'Rispondi SOLO con JSON: {"filo_conduttore": stringa di 3-5 righe che spiega come si collegano gli argomenti, "argomenti":[{"titolo","sintesi","sottoargomenti":[{"titolo","lezioni":[numeri]}]}]}. Al massimo 10 argomenti e 8 sottoargomenti ciascuno.';
+    const text = await geminiGenerate({ system, contents:[{role:'user', parts:[{text:JSON.stringify(input)}]}], json:true, maxOut:8192 });
+    setCS(courseId, { map:parseJsonLoose(text), mapAt:new Date().toISOString(), mapError:null });
+  }catch(e){ setCS(courseId, { mapError:String(e.message||e) }); }
+  delete courseBusy[courseId]; refreshCourseUI(courseId);
+}
+function courseGlossary(courseId){
+  const map = new Map();
+  courseLessons(courseId).forEach((r,i)=>{ ((r.notes&&r.notes.glossario)||[]).forEach(g=>{ const k = String(g.termine||'').toLowerCase().trim(); if(!k) return; if(!map.has(k)) map.set(k, { termine:g.termine, definizione:g.definizione, lezioni:[] }); const e = map.get(k); if(!e.lezioni.includes(i+1)) e.lezioni.push(i+1); }); });
+  return Array.from(map.values()).sort((a,b)=>a.termine.localeCompare(b.termine,'it'));
+}
+async function afterLessonOrganized(recId){
+  const rec = await dbGet('recordings', recId); if(!rec || !rec.courseId) return;
+  await updateCourseMap(rec.courseId);
+  setCS(rec.courseId, { docPending:true });
+  if(cfg.gClientId && cfg.autoDoc) await runDocSync(rec.courseId, false);
+  refreshCourseUI(rec.courseId);
+}
+
+/* ================= GOOGLE DOCUMENTI (Drive, accesso OAuth) ================= */
+let tokenClient = null, tokenWaiters = [], gToken = null, gisLoading = false;
+try{ const t = JSON.parse(sessionStorage.getItem('lezioni_gtoken')||'null'); if(t && t.exp > Date.now()) gToken = t; }catch(e){}
+const validToken = () => !!(gToken && gToken.exp > Date.now());
+function initGis(){
+  if(!cfg.gClientId) return;
+  const make = () => {
+    try{
+      tokenClient = google.accounts.oauth2.initTokenClient({ client_id:cfg.gClientId, scope:'https://www.googleapis.com/auth/drive.file',
+        callback:(r)=>{ const w = tokenWaiters; tokenWaiters = [];
+          if(r && r.access_token){ gToken = { t:r.access_token, exp:Date.now()+((Number(r.expires_in)||3600)-60)*1000 }; try{ sessionStorage.setItem('lezioni_gtoken', JSON.stringify(gToken)); }catch(e){} w.forEach(x=>x.res()); }
+          else w.forEach(x=>x.rej(new Error('Accesso a Google non concesso'+(r&&r.error?': '+r.error:'')+'.'))); },
+        error_callback:(e)=>{ const w = tokenWaiters; tokenWaiters = []; w.forEach(x=>x.rej(new Error('Finestra di accesso Google chiusa o bloccata'+(e&&e.type?' ('+e.type+')':'')+'.'))); } });
+    }catch(e){ console.error(e); tokenClient = null; }
+  };
+  if(window.google && google.accounts && google.accounts.oauth2){ make(); return; }
+  if(gisLoading) return; gisLoading = true;
+  const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+  sc.onload = () => { gisLoading = false; make(); }; sc.onerror = () => { gisLoading = false; };
+  document.head.appendChild(sc);
+}
+function requestToken(){
+  return new Promise((res, rej)=>{
+    if(!tokenClient){ initGis(); rej(new Error('Accesso Google non ancora pronto: controlla il Client ID in Impostazioni e riprova tra qualche secondo.')); return; }
+    tokenWaiters.push({res, rej});
+    try{ tokenClient.requestAccessToken({ prompt:'' }); }catch(e){ tokenWaiters = []; rej(e); }
+  });
+}
+async function driveFetch(url, opts){
+  const o = Object.assign({}, opts); o.headers = Object.assign({ Authorization:'Bearer '+gToken.t }, o.headers||{});
+  const r = await fetch(url, o);
+  if(r.status === 401){ gToken = null; try{ sessionStorage.removeItem('lezioni_gtoken'); }catch(e){} throw new Error('Accesso Google scaduto: premi di nuovo “Aggiorna Google Doc”.'); }
+  return r;
+}
+async function ensureFolder(){
+  if(cfg.driveFolderId) return cfg.driveFolderId;
+  const r = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name:'Lezioni – Sistema di studio', mimeType:'application/vnd.google-apps.folder' }) });
+  if(!r.ok) throw await apiError(r, 'Google Drive');
+  cfg.driveFolderId = (await r.json()).id; saveCfg(); return cfg.driveFolderId;
+}
+async function driveUpload(method, id, meta, html){
+  const b = 'lezioni'+Date.now();
+  const body = new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+b+'\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n', html, '\r\n--'+b+'--']);
+  const url = 'https://www.googleapis.com/upload/drive/v3/files'+(id?'/'+id:'')+'?uploadType=multipart&fields=id,webViewLink';
+  const r = await driveFetch(url, { method, headers:{ 'Content-Type':'multipart/related; boundary='+b }, body });
+  if(r.status === 404) return null;
+  if(!r.ok) throw await apiError(r, 'Google Drive');
+  return r.json();
+}
+async function buildCourseDocHtml(courseId){
+  const lessons = courseLessons(courseId); const cs = getCS(courseId); const cn = courseName(courseId);
+  const ul = (a) => (a && a.length) ? '<ul>'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>' : '';
+  let h = '<html><head><meta charset="UTF-8"><style>body{font-family:Arial,sans-serif;color:#1E2A36}h1{color:#123B4C}h2{color:#123B4C;border-bottom:1px solid #ccc}h3{color:#1F6F8B}h4{color:#1E2A36}.ref{color:#5C6B7A;font-size:9pt}.q{font-style:italic;color:#123B4C}</style></head><body>';
+  h += '<h1>Corso: '+esc(cn)+'</h1><p>Documento aggiornato automaticamente il '+new Date().toLocaleString('it-IT')+' · '+lessons.length+(lessons.length===1?' lezione':' lezioni')+'. I minuti indicati sono stimati dalla trascrizione; gli orari sono calcolati dall\'inizio della registrazione.</p>';
+  const mg = courseMapSvg(courseId);
+  if(mg){
+    h += '<h2>Mappa del corso (per argomento)</h2><p><img src="'+await svgToPng(mg, 1.3)+'" width="640"></p>';
+    if(cs.map.filo_conduttore) h += '<p><b>Filo conduttore.</b> '+esc(cs.map.filo_conduttore)+'</p>';
+    (cs.map.argomenti||[]).forEach(a=>{ h += '<h3>'+esc(a.titolo)+'</h3>'+(a.sintesi?'<p>'+esc(a.sintesi)+'</p>':'')+ul((a.sottoargomenti||[]).map(s=>esc(s.titolo)+((s.lezioni&&s.lezioni.length)?' <span class="ref">— '+s.lezioni.map(k=>{ const r = lessons[k-1]; return 'Lezione '+k+(r?' ('+esc(lessonDate(r))+')':''); }).join(', ')+'</span>':''))); });
+  }
+  h += '<h2>Indice delle lezioni</h2><ol>'+lessons.map(r=>'<li>'+esc(r.title)+' — '+esc(lessonDate(r))+', '+fmtTime(r.durationMs||0)+'</li>').join('')+'</ol>';
+  for(let i=0;i<lessons.length;i++){
+    const r = lessons[i]; const segs = await getSegments(r.id); const n = r.notes; const st = lessonStart(r);
+    h += '<h2>Lezione '+(i+1)+' — '+esc(r.title)+'</h2>';
+    h += '<p><b>Data:</b> '+esc(lessonDate(r))+(st?' · <b>inizio:</b> ore '+new Date(st).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'')+' · <b>durata:</b> '+fmtTime(r.durationMs||0)+' · <b>parti registrate:</b> '+segs.length+(r.imported?' · audio importato':'')+'</p>';
+    if(!n){ h += '<p><i>Appunti non ancora generati.</i></p>'; continue; }
+    h += '<p><img src="'+await svgToPng(infographicSvg(r, segs), 1.3)+'" width="620"></p>';
+    if(n.riassunto) h += '<h3>Riassunto</h3><p>'+esc(n.riassunto)+'</p>';
+    h += '<h3>Mappa mentale della lezione</h3><p><img src="'+await svgToPng(lessonMap(r), 1.3)+'" width="640"></p>';
+    if(n.argomenti && n.argomenti.length){
+      h += '<h3>Argomenti</h3>';
+      n.argomenti.forEach(a=>{ const lab = refLabel(r, segs, a.rif, true); h += '<h4>'+esc(a.titolo)+(lab?' <span class="ref">('+esc(lab)+')</span>':'')+'</h4>'+(a.sintesi?'<p>'+esc(a.sintesi)+'</p>':'')+ul((a.punti||[]).map(p=>{ p = pt(p); const l = refLabel(r, segs, p.rif, false); return esc(p.testo)+(l?' <span class="ref">('+esc(l)+')</span>':''); })); });
+    }
+    if(n.citazioni && n.citazioni.length) h += '<h3>Citazioni del docente</h3>'+n.citazioni.map(c=>{ const l = refLabel(r, segs, c.rif, true); return '<p class="q">“'+esc(c.testo)+'”</p><p class="ref">'+esc(l)+(c.contesto?' — '+esc(c.contesto):'')+'</p>'; }).join('');
+    if(n.glossario && n.glossario.length) h += '<h3>Glossario</h3>'+ul(n.glossario.map(g=>'<b>'+esc(g.termine)+'</b>: '+esc(g.definizione)));
+    if(n.domande_ripasso && n.domande_ripasso.length) h += '<h3>Domande di ripasso</h3><ol>'+n.domande_ripasso.map(q=>'<li><b>'+esc(q.domanda)+'</b><br>'+esc(q.risposta)+'</li>').join('')+'</ol>';
+    if(n.da_approfondire && n.da_approfondire.length) h += '<h3>Da approfondire</h3>'+ul(n.da_approfondire.map(esc));
+    if(n.compiti_e_scadenze && n.compiti_e_scadenze.length) h += '<h3>Compiti e scadenze</h3>'+ul(n.compiti_e_scadenze.map(esc));
+    if(cfg.docTranscript){
+      h += '<h3>Trascrizione</h3>';
+      segs.forEach(sg=>{ const paras = toParagraphs(sg.transcript||''); const offs = paraOffsets(paras, sg.durationMs); h += '<h4>Parte '+(sg.idx+1)+'</h4>'+paras.map((p,k)=>'<p><span class="ref">[≈'+fmtClock(sg.startOffsetMs+offs[k])+']</span> '+esc(p)+'</p>').join(''); });
+    }
+  }
+  const gl = courseGlossary(courseId);
+  if(gl.length) h += '<h2>Glossario del corso</h2>'+ul(gl.map(g=>'<b>'+esc(g.termine)+'</b>: '+esc(g.definizione)+' <span class="ref">(lezione '+g.lezioni.join(', ')+')</span>'));
+  return h+'</body></html>';
+}
+const docBusy = {};
+async function syncCourseDoc(courseId){
+  const html = await buildCourseDocHtml(courseId);
+  const name = 'Corso – '+courseName(courseId)+' (appunti Lezioni)';
+  const cs = getCS(courseId);
+  let res = cs.docId ? await driveUpload('PATCH', cs.docId, { name }, html) : null;
+  if(!res){
+    let folder = await ensureFolder();
+    res = await driveUpload('POST', null, { name, mimeType:'application/vnd.google-apps.document', parents:[folder] }, html);
+    if(!res){ cfg.driveFolderId = ''; saveCfg(); folder = await ensureFolder(); res = await driveUpload('POST', null, { name, mimeType:'application/vnd.google-apps.document', parents:[folder] }, html); }
+    if(!res) throw new Error('Google Drive non ha creato il documento.');
+  }
+  setCS(courseId, { docId:res.id, docUrl:res.webViewLink || ('https://docs.google.com/document/d/'+res.id+'/edit'), docAt:new Date().toISOString(), docPending:false, docError:null });
+}
+async function runDocSync(courseId, interactive){
+  if(!cfg.gClientId){ if(interactive) openSettings('google'); return; }
+  const tp = (interactive && !validToken()) ? requestToken() : null;     // chiamata subito, dentro il clic: niente popup bloccati
+  if(docBusy[courseId]) return;
+  docBusy[courseId] = true; refreshCourseUI(courseId);
+  try{
+    if(tp) await tp;
+    if(!validToken()){ setCS(courseId, { docPending:true }); }
+    else await syncCourseDoc(courseId);
+  }catch(e){ setCS(courseId, { docError:String(e.message||e) }); }
+  delete docBusy[courseId]; refreshCourseUI(courseId);
+}
+function docBoxHtml(courseId){
+  if(!courseId) return '';
+  const cs = getCS(courseId);
+  if(!cfg.gClientId) return '<div class="doc-bar"><span>📄 Google Documenti non collegato.</span><button class="btn btn-sm" data-action="openSettingsGoogle" type="button">Collega</button></div>';
+  if(docBusy[courseId]) return '<div class="doc-bar"><span class="spinner"></span><span>Aggiorno il documento Google del corso…</span></div>';
+  let h = '<div class="doc-bar"><span>📄 '+(cs.docAt ? 'Documento del corso aggiornato il '+new Date(cs.docAt).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : 'Documento del corso non ancora creato')+'</span>'+
+    (cs.docUrl ? '<a class="btn btn-sm" href="'+esc(cs.docUrl)+'" target="_blank" rel="noopener">Apri</a>' : '')+
+    '<button class="btn btn-sm btn-primary" data-action="syncDoc" data-cid="'+esc(courseId)+'" type="button">'+(cs.docId?'Aggiorna Google Doc':'Crea Google Doc')+'</button></div>';
+  if(cs.docPending && cs.docAt) h += '<p class="hint">Ci sono novità non ancora inserite nel documento.</p>';
+  if(cs.docError) h += '<p class="seg-err">'+esc(cs.docError)+'</p>';
+  return h;
+}
+function refreshCourseUI(courseId){
+  if(view.name==='course' && view.id===courseId) renderCourse();
+  else if(view.name==='detail'){ const box = $('#docInner'); if(box && box.dataset.cid===courseId) box.innerHTML = docBoxHtml(courseId); }
+  renderLibrary();
+}
+
+/* ================= VISTA: CORSO ================= */
+function showCourse(id){ view = { name:'course', id, quiz:null }; renderCourse(); renderLibrary(); }
+function renderCourse(){
+  if(view.name!=='course') return;
+  const id = view.id; const c = cfg.courses.find(x=>x.id===id); if(!c){ showHome(); return; }
+  const lessons = courseLessons(id); const cs = getCS(id); const mg = courseMapSvg(id); const gl = courseGlossary(id);
+  const withNotes = lessons.filter(r=>r.notes).length; const tot = lessons.reduce((a,r)=>a+(r.durationMs||0),0);
+  let h = '<h1>'+esc(c.name)+'</h1><p class="sub">'+lessons.length+(lessons.length===1?' lezione':' lezioni')+' · '+fmtTime(tot)+' di registrazione · appunti pronti per '+withNotes+'</p>';
+  h += '<div class="card" id="docBox" data-cid="'+esc(id)+'">'+docBoxHtml(id)+'</div>';
+  h += '<div class="card"><h3>Mappa del corso</h3><div class="det-actions">'+
+    '<button class="btn btn-sm" data-action="courseMap" type="button"'+(withNotes&&!courseBusy[id]?'':' disabled')+'>'+(courseBusy[id]?'Aggiornamento…':'Aggiorna mappa')+'</button>'+
+    (mg?'<button class="btn btn-sm" data-action="dlCourseMap" type="button">Scarica immagine</button>':'')+'</div>'+
+    (cs.mapError?'<p class="seg-err">'+esc(cs.mapError)+'</p>':'')+
+    (mg ? '<div class="map-wrap">'+mg.svg+'</div>'+(cs.map.filo_conduttore?'<p class="hint" style="font-size:13.5px;line-height:1.6;">'+esc(cs.map.filo_conduttore)+'</p>':'')
+        : '<p class="empty">'+(withNotes?'Premi “Aggiorna mappa” per costruirla.':'La mappa del corso si crea da sola quando la prima lezione ha i suoi appunti.')+'</p>')+'</div>';
+  h += '<div class="card"><h3>Lezioni</h3>'+(lessons.length ? lessons.map((r,i)=>'<div class="lesson-row" data-action="openLesson" data-id="'+esc(r.id)+'"><span><b>L'+(i+1)+'</b> · '+esc(r.title)+'</span><span class="seg-time">'+esc(lessonDate(r))+' · '+fmtTime(r.durationMs||0)+(r.notes?'':' · senza appunti')+'</span></div>').join('') : '<p class="empty">Nessuna lezione in questo corso. Scegli il corso quando avvii una registrazione o importi un audio.</p>')+'</div>';
+  h += '<div class="card"><h3>Ripasso</h3><div id="quizBox"></div></div>';
+  h += '<div class="card"><h3>Glossario del corso</h3>'+(gl.length ? '<dl class="note-sec">'+gl.map(g=>'<dt>'+esc(g.termine)+' <span class="seg-time">L'+g.lezioni.join(', L')+'</span></dt><dd>'+esc(g.definizione)+'</dd>').join('')+'</dl>' : '<p class="empty">Il glossario si riempie con gli appunti delle lezioni.</p>')+'</div>';
+  $('#view').innerHTML = h; renderQuiz();
+}
+function quizItems(id){ const out = []; courseLessons(id).forEach((r,i)=>((r.notes&&r.notes.domande_ripasso)||[]).forEach(q=>out.push({ q:q.domanda, a:q.risposta, l:i+1 }))); return out; }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; }
+function startQuiz(items){ view.quiz = { items:shuffle(items.slice()), i:0, show:false, known:0, again:[] }; renderQuiz(); }
+function renderQuiz(){
+  const box = $('#quizBox'); if(!box) return; const all = quizItems(view.id); const z = view.quiz;
+  if(!all.length){ box.innerHTML = '<p class="empty">Le domande di ripasso arrivano con gli appunti delle lezioni.</p>'; return; }
+  if(!z){ box.innerHTML = '<p class="empty">'+all.length+' domande da tutte le lezioni del corso, in ordine casuale.</p><button class="btn btn-primary" data-action="quizStart" type="button">Inizia il ripasso</button>'; return; }
+  if(z.i >= z.items.length){
+    box.innerHTML = '<div class="flash"><p style="font-size:17px;margin:0 0 6px;"><b>Ripasso finito</b></p><p class="empty">Sapute: '+z.known+' · da ripassare: '+z.again.length+'</p><div class="rec-actions">'+
+      (z.again.length?'<button class="btn btn-primary" data-action="quizAgain" type="button">Ripassa solo quelle da rivedere</button>':'')+'<button class="btn" data-action="quizStart" type="button">Ricomincia da capo</button></div></div>'; return;
+  }
+  const it = z.items[z.i];
+  box.innerHTML = '<div class="flash"><p class="seg-time">Domanda '+(z.i+1)+' di '+z.items.length+' · lezione '+it.l+'</p><p class="flash-q">'+esc(it.q)+'</p>'+
+    (z.show ? '<p class="flash-a">'+esc(it.a)+'</p><div class="rec-actions"><button class="btn btn-primary" data-action="quizKnown" type="button">✓ La sapevo</button><button class="btn" data-action="quizRetry" type="button">↻ Da ripassare</button></div>'
+            : '<button class="btn btn-primary" data-action="quizShow" type="button">Mostra la risposta</button>')+'</div>';
+}
+
 /* ================= EVENTI ================= */
 const actions = {
+  seekMs: (t) => seekMs(Number(t.dataset.ms)),
+  openLesson: (t) => showDetail(t.dataset.id),
+  openCourse: (t) => showCourse(t.dataset.cid),
+  courseMap: () => updateCourseMap(view.id),
+  dlCourseMap: () => { const g = courseMapSvg(view.id); if(g) downloadGraphic(g, safeName('mappa_'+courseName(view.id))+'.png'); },
+  dlMap: async () => { const r = await dbGet('recordings', view.id); downloadGraphic(lessonMap(r), safeName('mappa_'+r.title)+'.png'); },
+  dlInfo: async () => { const r = await dbGet('recordings', view.id); downloadGraphic(infographicSvg(r, await getSegments(r.id)), safeName('infografica_'+r.title)+'.png'); },
+  syncDoc: (t) => runDocSync(t.dataset.cid, true),
+  openSettingsGoogle: () => openSettings('google'),
+  quizStart: () => startQuiz(quizItems(view.id)),
+  quizAgain: () => startQuiz(view.quiz.again),
+  quizShow: () => { view.quiz.show = true; renderQuiz(); },
+  quizKnown: () => { view.quiz.known++; view.quiz.i++; view.quiz.show = false; renderQuiz(); },
+  quizRetry: () => { view.quiz.again.push(view.quiz.items[view.quiz.i]); view.quiz.i++; view.quiz.show = false; renderQuiz(); },
   importAudio: () => importAudioFiles($('#importFile').files, ($('#newTitle').value||'').trim() || defaultTitle(), $('#newCourse').value),
   startRec: async () => { await startRecording(($('#newTitle').value||'').trim() || defaultTitle(), $('#newCourse').value); },
   pause: () => togglePause(), stop: () => stopRecording(),
@@ -1026,6 +1450,16 @@ $('#view').addEventListener('change', async (e)=>{
   if(e.target.id==='detTitle'){ const r = await dbGet('recordings', view.id); r.title = e.target.value.trim() || r.title; r.titleAuto = false; await dbPut('recordings', r); await refreshRecordings(); }
   if(e.target.id==='recTitle' && sess){ sess.record.title = e.target.value.trim() || sess.record.title; sess.record.titleAuto = false; await dbPut('recordings', sess.record); renderLibrary(); }
 });
+$('#courseNav').addEventListener('click', (e)=>{ const li = e.target.closest('.lib-item'); if(!li) return; $('#sidebar').classList.remove('open'); showCourse(li.dataset.cid); });
+$('#gConnectBtn').addEventListener('click', ()=>{
+  const v = $('#gClientId').value.trim();
+  if(!/\.apps\.googleusercontent\.com$/.test(v)){ setStatus('gStatus','err','Il Client ID deve finire con “.apps.googleusercontent.com”.'); return; }
+  if(v !== cfg.gClientId){ cfg.gClientId = v; saveCfg(); tokenClient = null; initGis(); setStatus('gStatus','pend','Preparo l\'accesso… premi di nuovo tra un paio di secondi.'); return; }
+  if(!tokenClient){ initGis(); setStatus('gStatus','pend','Preparo l\'accesso… premi di nuovo tra un paio di secondi.'); return; }
+  setStatus('gStatus','pend','Si apre la finestra di Google…');
+  requestToken().then(()=>{ setStatus('gStatus','ok','✓ Account Google collegato'); renderLibrary(); if(view.name==='course') renderCourse(); })
+    .catch(err=>setStatus('gStatus','err','✗ '+(err.message||err)));
+});
 $('#libList').addEventListener('click', (e)=>{ const li = e.target.closest('.lib-item'); if(!li) return; $('#sidebar').classList.remove('open'); if(sess && sess.id===li.dataset.id) showRecordView(); else showDetail(li.dataset.id); });
 $('#newRecBtn').addEventListener('click', ()=>{ $('#sidebar').classList.remove('open'); if(sess) showRecordView(); else showHome(); });
 $('#searchInput').addEventListener('input', renderLibrary);
@@ -1041,7 +1475,8 @@ $('#settingsBackdrop').addEventListener('change', (e)=>{
   const t = e.target;
   if(['engineOrder','mode','language','transcribeModel','textModel','groqModel'].includes(t.id)){ cfg[t.id] = t.value.trim() || DEFAULTS[t.id]; saveCfg(); }
   else if(t.id==='chunkMin'){ let v = Number(t.value)||30; v = Math.min(55, Math.max(5, v)); cfg.chunkMin = v; t.value = v; saveCfg(); }
-  else if(t.id==='livePreview' || t.id==='autoOrganize'){ cfg[t.id] = t.checked; saveCfg(); }
+  else if(t.id==='livePreview' || t.id==='autoOrganize' || t.id==='autoDoc' || t.id==='docTranscript'){ cfg[t.id] = t.checked; saveCfg(); }
+  else if(t.id==='gClientId'){ const v = t.value.trim(); if(v !== cfg.gClientId){ cfg.gClientId = v; saveCfg(); tokenClient = null; gToken = null; initGis(); } }
   else if(t.classList.contains('c-name') || t.classList.contains('c-vocab')){
     const item = t.closest('.course-item'); const c = cfg.courses.find(x=>x.id===item.dataset.cid); if(!c) return;
     c.name = item.querySelector('.c-name').value.trim() || 'Corso senza nome';
@@ -1080,6 +1515,7 @@ async function recoverInterrupted(){
 async function init(){
   if(!window.indexedDB){ $('#view').innerHTML = '<div class="banner banner-warn">Questo browser non supporta l\'archiviazione locale necessaria. Usa Chrome o Edge.</div>'; return; }
   db = await openDb();
+  initGis();
   const recovered = await recoverInterrupted();
   await refreshRecordings();
   showHome();
