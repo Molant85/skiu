@@ -211,7 +211,6 @@
       <button class="stab-btn active" type="button" data-stab="trascrizione">Trascrizione</button>
       <button class="stab-btn" type="button" data-stab="registrazione">Registrazione</button>
       <button class="stab-btn" type="button" data-stab="corsi">Corsi e glossari</button>
-      <button class="stab-btn" type="button" data-stab="google">Google Documenti</button>
     </div>
 
     <div class="stab" id="stab-trascrizione">
@@ -260,23 +259,6 @@
       <p class="hint" id="storageInfo"></p>
     </div>
 
-    <div class="stab" id="stab-google" style="display:none;">
-      <p class="hint" style="margin-top:0;">Per ogni corso l'app crea nel tuo Google Drive un documento (cartella “Lezioni – Sistema di studio”) e lo aggiorna a ogni lezione: date, orari, minuti delle citazioni, mappe mentali, infografiche, glossario. L'app vede solo i file che crea lei.</p>
-      <label class="lbl">Client ID OAuth di Google</label>
-      <input type="text" id="gClientId" placeholder="123456789-xxxx.apps.googleusercontent.com">
-      <button class="btn btn-primary" id="gConnectBtn" type="button" style="width:100%;margin-top:8px;">Collega account Google</button>
-      <p class="status" id="gStatus"></p>
-      <label class="check"><input type="checkbox" id="autoDoc"><span>Aggiorna il documento del corso alla fine di ogni lezione (se l'accesso è scaduto, l'app ti chiede un clic).</span></label>
-      <label class="check"><input type="checkbox" id="docTranscript"><span>Includi anche la trascrizione completa (documento molto più lungo).</span></label>
-      <details><summary>Come ottenere il Client ID (una volta sola, 10 minuti)</summary>
-        <p>1. Vai su <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (es. “Lezioni”).<br>
-        2. <b>API e servizi → Libreria</b>: attiva <b>Google Drive API</b>.<br>
-        3. <b>Schermata consenso OAuth</b>: tipo <b>Esterno</b>, nome app “Lezioni”, la tua email; in <b>Utenti di test</b> aggiungi il tuo indirizzo Gmail.<br>
-        4. <b>Credenziali → Crea credenziali → ID client OAuth</b>, tipo <b>Applicazione web</b>. In <b>Origini JavaScript autorizzate</b> inserisci l'indirizzo dell'app senza percorso, es. <code>https://molant85.github.io</code>.<br>
-        5. Copia l'ID client qui sopra e premi “Collega account Google”. Al primo accesso Google avvisa che l'app non è verificata: è normale per un'app personale in prova, prosegui con “Continua”.</p>
-      </details>
-    </div>
-
     <div class="stab" id="stab-corsi" style="display:none;">
       <p class="hint" style="margin-top:0;">Per ogni corso puoi inserire i termini tecnici (uno per riga, al massimo 100): Transcribe li usa per riconoscerli meglio e gli appunti li usano come glossario.</p>
       <div id="coursesList"></div>
@@ -303,8 +285,7 @@ const TEST = (k, d) => (window['__TEST_'+k] !== undefined ? window['__TEST_'+k] 
 /* ================= IMPOSTAZIONI ================= */
 const LS_KEY = 'lezioni_v1_settings';
 const DEFAULTS = { googleKey:'', groqKey:'', transcribeModel:'gemini-3.5-transcribe', textModel:'gemini-3.6-flash', groqModel:'whisper-large-v3-turbo',
-  engineOrder:'gemini_groq', mode:'smart', language:'it-IT', chunkMin:30, livePreview:false, autoOrganize:true, courses:[],
-  gClientId:'', autoDoc:true, docTranscript:false, driveFolderId:'' };
+  engineOrder:'gemini_groq', mode:'smart', language:'it-IT', chunkMin:30, livePreview:false, autoOrganize:true, courses:[] };
 function loadCfg(){ try{ return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(LS_KEY)||'{}')); }catch(e){ return Object.assign({}, DEFAULTS); } }
 function saveCfg(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(cfg)); }catch(e){ console.error(e); } }
 let cfg = loadCfg();
@@ -374,7 +355,7 @@ function renderLibrary(){
   const q = ($('#searchInput').value||'').trim().toLowerCase();
   const cn = $('#courseNav'); $('#coursesLabel').style.display = cfg.courses.length ? 'block' : 'none';
   cn.innerHTML = cfg.courses.map(c=>{ const k = recordings.filter(r=>r.courseId===c.id).length; const cs = getCS(c.id);
-    return '<li class="lib-item'+(view.name==='course'&&view.id===c.id?' active':'')+'" data-cid="'+esc(c.id)+'"><div class="lib-title"><span>📚 '+esc(c.name)+'</span></div><div class="lib-meta">'+k+(k===1?' lezione':' lezioni')+(courseBusy[c.id]||docBusy[c.id]?' · aggiornamento…':cs.docPending&&cfg.gClientId&&cs.docAt?' · doc da aggiornare':'')+'</div></li>'; }).join('');
+    return '<li class="lib-item'+(view.name==='course'&&view.id===c.id?' active':'')+'" data-cid="'+esc(c.id)+'"><div class="lib-title"><span>📚 '+esc(c.name)+'</span></div><div class="lib-meta">'+k+(k===1?' lezione':' lezioni')+(courseBusy[c.id]?' · aggiornamento…':'')+'</div></li>'; }).join('');
   const ul = $('#libList'); ul.innerHTML='';
   const list = recordings.filter(r => !q || (r.title+' '+courseName(r.courseId)+' '+(r.searchText||'')).toLowerCase().includes(q));
   if(!list.length){ ul.innerHTML = '<li class="lib-empty">'+(recordings.length?'Nessun risultato.':'Ancora nessuna lezione.')+'</li>'; return; }
@@ -903,7 +884,9 @@ async function renderDetailAll(first){
     '<button class="btn btn-sm" data-action="exportMd" type="button">Esporta .md</button><button class="btn btn-sm" data-action="print" type="button">Stampa / PDF</button>'+
     '<button class="btn btn-sm" data-action="deleteRec" type="button" style="color:var(--rec);">Elimina</button></div>';
   if(first || !$('#playerSel')) buildPlayer(segs);
-  if(rec.courseId) $('#detHead').insertAdjacentHTML('beforeend', '<div class="card" id="docBox" data-cid="'+esc(rec.courseId)+'" style="padding:12px 16px;"><div class="doc-bar" style="margin-bottom:6px;"><span>Corso: <b>'+esc(courseName(rec.courseId))+'</b></span><button class="btn btn-sm" data-action="openCourse" data-cid="'+esc(rec.courseId)+'" type="button">Mappa del corso e ripasso</button></div><div id="docInner" data-cid="'+esc(rec.courseId)+'">'+docBoxHtml(rec.courseId)+'</div></div>');
+  $('#detHead').insertAdjacentHTML('beforeend', '<div class="card doc-card"><div class="doc-bar"><span>📄 <b>Documento della lezione</b> '+(rec.notes?'(appunti, mappa, infografica, trascrizione)':'(per ora solo trascrizione: gli appunti non sono pronti)')+'</span>'+
+    '<button class="btn btn-sm btn-primary" data-action="dlDoc" type="button">Scarica .docx</button>'+
+    (rec.courseId?'<button class="btn btn-sm" data-action="openCourse" data-cid="'+esc(rec.courseId)+'" type="button">Cartella del corso “'+esc(courseName(rec.courseId))+'”</button>':'')+'</div></div>');
   $('#tabsBar').innerHTML = [['notes','Appunti'],['map','Mappa'],['info','Infografica'],['transcript','Trascrizione'],['parts','Parti'],['chat','Chiedi alla lezione']]
     .map(([k,l])=>'<button class="tab'+(view.tab===k?' active':'')+'" data-action="tab" data-tab="'+k+'" type="button">'+l+'</button>').join('');
   await renderTabBody(rec, segs);
@@ -1047,8 +1030,6 @@ async function fillSettings(){
   ['googleKeyStatus','groqKeyStatus'].forEach(i=>{ $('#'+i).textContent=''; $('#'+i).className='status'; });
   ['engineOrder','mode','language','transcribeModel','textModel','groqModel'].forEach(k=>{ $('#'+k).value = cfg[k]; });
   $('#chunkMin').value = cfg.chunkMin; $('#livePreview').checked = !!cfg.livePreview; $('#autoOrganize').checked = !!cfg.autoOrganize;
-  $('#gClientId').value = cfg.gClientId; $('#autoDoc').checked = !!cfg.autoDoc; $('#docTranscript').checked = !!cfg.docTranscript;
-  setStatus('gStatus', validToken() ? 'ok' : 'pend', validToken() ? '✓ Account Google collegato' : (cfg.gClientId ? 'Client ID salvato. Premi “Collega account Google”.' : ''));
   renderCoursesList();
   try{ const e = await navigator.storage.estimate(); $('#storageInfo').textContent = 'Spazio usato da questa app: '+(e.usage/1048576).toFixed(1)+' MB su circa '+Math.round(e.quota/1048576)+' MB disponibili.'; }catch(err){ $('#storageInfo').textContent=''; }
 }
@@ -1245,139 +1226,112 @@ function courseGlossary(courseId){
 async function afterLessonOrganized(recId){
   const rec = await dbGet('recordings', recId); if(!rec || !rec.courseId) return;
   await updateCourseMap(rec.courseId);
-  setCS(rec.courseId, { docPending:true });
-  if(cfg.gClientId && cfg.autoDoc) await runDocSync(rec.courseId, false);
   refreshCourseUI(rec.courseId);
 }
 
-/* ================= GOOGLE DOCUMENTI (Drive, accesso OAuth) ================= */
-let tokenClient = null, tokenWaiters = [], gToken = null, gisLoading = false;
-try{ const t = JSON.parse(sessionStorage.getItem('lezioni_gtoken')||'null'); if(t && t.exp > Date.now()) gToken = t; }catch(e){}
-const validToken = () => !!(gToken && gToken.exp > Date.now());
-function initGis(){
-  if(!cfg.gClientId) return;
-  const make = () => {
-    try{
-      tokenClient = google.accounts.oauth2.initTokenClient({ client_id:cfg.gClientId, scope:'https://www.googleapis.com/auth/drive.file',
-        callback:(r)=>{ const w = tokenWaiters; tokenWaiters = [];
-          if(r && r.access_token){ gToken = { t:r.access_token, exp:Date.now()+((Number(r.expires_in)||3600)-60)*1000 }; try{ sessionStorage.setItem('lezioni_gtoken', JSON.stringify(gToken)); }catch(e){} w.forEach(x=>x.res()); }
-          else w.forEach(x=>x.rej(new Error('Accesso a Google non concesso'+(r&&r.error?': '+r.error:'')+'.'))); },
-        error_callback:(e)=>{ const w = tokenWaiters; tokenWaiters = []; w.forEach(x=>x.rej(new Error('Finestra di accesso Google chiusa o bloccata'+(e&&e.type?' ('+e.type+')':'')+'.'))); } });
-    }catch(e){ console.error(e); tokenClient = null; }
+/* ================= DOCUMENTO WORD (.docx) DELLA LEZIONE ================= */
+const CRC_T = (()=>{ const t = new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u8){ let c = 0xFFFFFFFF; for(let i=0;i<u8.length;i++) c = CRC_T[(c^u8[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+/* zip senza compressione: files = [{name, data:Uint8Array|string}] */
+function makeZip(files){
+  const enc = new TextEncoder(); const parts = []; const central = []; let off = 0;
+  const now = new Date(); const dt = ((now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1)) & 0xFFFF; const dd = (((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate()) & 0xFFFF;
+  for(const f of files){
+    const name = enc.encode(f.name); const data = typeof f.data==='string' ? enc.encode(f.data) : f.data; const crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true); h.setUint16(10,dt,true); h.setUint16(12,dd,true);
+    h.setUint32(14,crc,true); h.setUint32(18,data.length,true); h.setUint32(22,data.length,true); h.setUint16(26,name.length,true); h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(10,0,true); c.setUint16(12,dt,true); c.setUint16(14,dd,true);
+    c.setUint32(16,crc,true); c.setUint32(20,data.length,true); c.setUint32(24,data.length,true); c.setUint16(28,name.length,true); c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const csize = central.reduce((a,x)=>a+x.length,0);
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,csize,true); e.setUint32(16,off,true);
+  return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]));
+}
+const xe = (s) => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+function dataUrlBytes(u){ const b = atob(u.split(',')[1]); const a = new Uint8Array(b.length); for(let i=0;i<b.length;i++) a[i] = b.charCodeAt(i); return a; }
+/* costruisce il .docx della lezione */
+async function buildLessonDocx(rec){
+  const segs = await getSegments(rec.id); const n = rec.notes || {}; const st = lessonStart(rec);
+  const lessons = rec.courseId ? courseLessons(rec.courseId) : []; const num = lessons.findIndex(r=>r.id===rec.id)+1;
+  const body = []; const media = [];
+  const run = (r) => { r = typeof r==='string' ? {t:r} : r; return '<w:r><w:rPr>'+(r.b?'<w:b/>':'')+(r.i?'<w:i/>':'')+(r.color?'<w:color w:val="'+r.color+'"/>':'')+(r.sz?'<w:sz w:val="'+r.sz+'"/>':'')+'</w:rPr><w:t xml:space="preserve">'+xe(r.t)+'</w:t></w:r>'; };
+  const P = (runs, o) => { o = o||{}; body.push('<w:p><w:pPr>'+(o.style?'<w:pStyle w:val="'+o.style+'"/>':'')+(o.ind?'<w:ind w:left="'+o.ind+'" w:hanging="'+(o.hang||0)+'"/>':'')+(o.after!=null?'<w:spacing w:after="'+o.after+'"/>':'')+'</w:pPr>'+[].concat(runs).filter(Boolean).map(run).join('')+'</w:p>'); };
+  const H = (t, lvl) => P(t, {style:'Heading'+lvl});
+  const bullet = (runs) => P([{t:'•\t'}].concat(runs), {ind:360, hang:360, after:60});
+  const ref = (rif, long) => { const l = refLabel(rec, segs, rif, long); return l ? {t:'  ('+l+')', color:'5C6B7A', sz:18} : null; };
+  const img = async (g, widthIn) => {
+    const bytes = dataUrlBytes(await svgToPng(g, 1.6)); const id = media.length+1; media.push(bytes);
+    const cx = Math.round(widthIn*914400), cy = Math.round(cx*g.h/g.w);
+    body.push('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+id+'" name="Immagine '+id+'"/>'+
+      '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'+
+      '<pic:nvPicPr><pic:cNvPr id="'+id+'" name="img'+id+'.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg'+id+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'+
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
   };
-  if(window.google && google.accounts && google.accounts.oauth2){ make(); return; }
-  if(gisLoading) return; gisLoading = true;
-  const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
-  sc.onload = () => { gisLoading = false; make(); }; sc.onerror = () => { gisLoading = false; };
-  document.head.appendChild(sc);
-}
-function requestToken(){
-  return new Promise((res, rej)=>{
-    if(!tokenClient){ initGis(); rej(new Error('Accesso Google non ancora pronto: controlla il Client ID in Impostazioni e riprova tra qualche secondo.')); return; }
-    tokenWaiters.push({res, rej});
-    try{ tokenClient.requestAccessToken({ prompt:'' }); }catch(e){ tokenWaiters = []; rej(e); }
-  });
-}
-async function driveFetch(url, opts){
-  const o = Object.assign({}, opts); o.headers = Object.assign({ Authorization:'Bearer '+gToken.t }, o.headers||{});
-  const r = await fetch(url, o);
-  if(r.status === 401){ gToken = null; try{ sessionStorage.removeItem('lezioni_gtoken'); }catch(e){} throw new Error('Accesso Google scaduto: premi di nuovo “Aggiorna Google Doc”.'); }
-  return r;
-}
-async function ensureFolder(){
-  if(cfg.driveFolderId) return cfg.driveFolderId;
-  const r = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name:'Lezioni – Sistema di studio', mimeType:'application/vnd.google-apps.folder' }) });
-  if(!r.ok) throw await apiError(r, 'Google Drive');
-  cfg.driveFolderId = (await r.json()).id; saveCfg(); return cfg.driveFolderId;
-}
-async function driveUpload(method, id, meta, html){
-  const b = 'lezioni'+Date.now();
-  const body = new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+b+'\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n', html, '\r\n--'+b+'--']);
-  const url = 'https://www.googleapis.com/upload/drive/v3/files'+(id?'/'+id:'')+'?uploadType=multipart&fields=id,webViewLink';
-  const r = await driveFetch(url, { method, headers:{ 'Content-Type':'multipart/related; boundary='+b }, body });
-  if(r.status === 404) return null;
-  if(!r.ok) throw await apiError(r, 'Google Drive');
-  return r.json();
-}
-async function buildCourseDocHtml(courseId){
-  const lessons = courseLessons(courseId); const cs = getCS(courseId); const cn = courseName(courseId);
-  const ul = (a) => (a && a.length) ? '<ul>'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>' : '';
-  let h = '<html><head><meta charset="UTF-8"><style>body{font-family:Arial,sans-serif;color:#1E2A36}h1{color:#123B4C}h2{color:#123B4C;border-bottom:1px solid #ccc}h3{color:#1F6F8B}h4{color:#1E2A36}.ref{color:#5C6B7A;font-size:9pt}.q{font-style:italic;color:#123B4C}</style></head><body>';
-  h += '<h1>Corso: '+esc(cn)+'</h1><p>Documento aggiornato automaticamente il '+new Date().toLocaleString('it-IT')+' · '+lessons.length+(lessons.length===1?' lezione':' lezioni')+'. I minuti indicati sono stimati dalla trascrizione; gli orari sono calcolati dall\'inizio della registrazione.</p>';
-  const mg = courseMapSvg(courseId);
-  if(mg){
-    h += '<h2>Mappa del corso (per argomento)</h2><p><img src="'+await svgToPng(mg, 1.3)+'" width="640"></p>';
-    if(cs.map.filo_conduttore) h += '<p><b>Filo conduttore.</b> '+esc(cs.map.filo_conduttore)+'</p>';
-    (cs.map.argomenti||[]).forEach(a=>{ h += '<h3>'+esc(a.titolo)+'</h3>'+(a.sintesi?'<p>'+esc(a.sintesi)+'</p>':'')+ul((a.sottoargomenti||[]).map(s=>esc(s.titolo)+((s.lezioni&&s.lezioni.length)?' <span class="ref">— '+s.lezioni.map(k=>{ const r = lessons[k-1]; return 'Lezione '+k+(r?' ('+esc(lessonDate(r))+')':''); }).join(', ')+'</span>':''))); });
+  P({t:(courseName(rec.courseId)||'Lezione').toUpperCase()+(num?' · LEZIONE '+num:''), b:true, color:'1F6F8B', sz:20});
+  P(rec.title, {style:'Title'});
+  P([{t:'Data: ',b:true}, lessonDate(rec), st?{t:'   Inizio: ',b:true}:null, st?'ore '+new Date(st).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):null, {t:'   Durata: ',b:true}, fmtTime(rec.durationMs||0), {t:'   Parti registrate: ',b:true}, String(segs.length)]);
+  if(rec.notes){
+    await img(infographicSvg(rec, segs), 6.3);
+    if(n.in_una_frase){ H('In una frase', 1); P({t:n.in_una_frase, b:true}); }
+    if(n.riassunto){ H('Riassunto', 1); P(n.riassunto); }
+    if(n.punti_chiave && n.punti_chiave.length){ H('Punti chiave', 1); n.punti_chiave.forEach(x=>{ x = pt(x); bullet([x.testo, ref(x.rif)]); }); }
+    H('Mappa mentale', 1); await img(lessonMap(rec), 6.5);
+    if(n.argomenti && n.argomenti.length){ H('Argomenti', 1); n.argomenti.forEach(a=>{ P([{t:a.titolo}, ref(a.rif, true)], {style:'Heading2'}); if(a.sintesi) P(a.sintesi); (a.punti||[]).forEach(x=>{ x = pt(x); bullet([x.testo, ref(x.rif)]); }); }); }
+    if(n.citazioni && n.citazioni.length){ H('Citazioni del docente', 1); n.citazioni.forEach(c=>{ P({t:'“'+c.testo+'”', i:true, color:'123B4C'}, {ind:360, after:0}); P({t:[refLabel(rec,segs,c.rif,true), c.contesto].filter(Boolean).join(' — '), color:'5C6B7A', sz:18}, {ind:360}); }); }
+    if(n.glossario && n.glossario.length){ H('Glossario', 1); n.glossario.forEach(g=>bullet([{t:g.termine+': ', b:true}, g.definizione])); }
+    if(n.domande_ripasso && n.domande_ripasso.length){ H('Domande di ripasso', 1); n.domande_ripasso.forEach((q,i)=>{ P({t:(i+1)+'. '+q.domanda, b:true}, {after:20}); P({t:q.risposta, color:'5C6B7A'}, {ind:360}); }); }
+    if(n.da_approfondire && n.da_approfondire.length){ H('Da approfondire', 1); n.da_approfondire.forEach(x=>bullet([pt(x).testo])); }
+    if(n.compiti_e_scadenze && n.compiti_e_scadenze.length){ H('Compiti e scadenze', 1); n.compiti_e_scadenze.forEach(x=>bullet([{t:'☐ '}, pt(x).testo])); }
+  }else P({t:'Appunti non ancora generati: il documento contiene solo la trascrizione.', i:true});
+  if(segs.some(s=>s.transcript)){
+    H('Trascrizione', 1); P({t:'I tempi tra parentesi quadre sono stimati.', i:true, color:'5C6B7A', sz:18});
+    segs.forEach(sg=>{ const paras = toParagraphs(sg.transcript||''); const offs = paraOffsets(paras, sg.durationMs); H('Parte '+(sg.idx+1), 2); paras.forEach((p,k)=>P([{t:'[≈'+fmtClock(sg.startOffsetMs+offs[k])+']  ', color:'5C6B7A', sz:18}, p])); });
   }
-  h += '<h2>Indice delle lezioni</h2><ol>'+lessons.map(r=>'<li>'+esc(r.title)+' — '+esc(lessonDate(r))+', '+fmtTime(r.durationMs||0)+'</li>').join('')+'</ol>';
-  for(let i=0;i<lessons.length;i++){
-    const r = lessons[i]; const segs = await getSegments(r.id); const n = r.notes; const st = lessonStart(r);
-    h += '<h2>Lezione '+(i+1)+' — '+esc(r.title)+'</h2>';
-    h += '<p><b>Data:</b> '+esc(lessonDate(r))+(st?' · <b>inizio:</b> ore '+new Date(st).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'')+' · <b>durata:</b> '+fmtTime(r.durationMs||0)+' · <b>parti registrate:</b> '+segs.length+(r.imported?' · audio importato':'')+'</p>';
-    if(!n){ h += '<p><i>Appunti non ancora generati.</i></p>'; continue; }
-    h += '<p><img src="'+await svgToPng(infographicSvg(r, segs), 1.3)+'" width="620"></p>';
-    if(n.riassunto) h += '<h3>Riassunto</h3><p>'+esc(n.riassunto)+'</p>';
-    h += '<h3>Mappa mentale della lezione</h3><p><img src="'+await svgToPng(lessonMap(r), 1.3)+'" width="640"></p>';
-    if(n.argomenti && n.argomenti.length){
-      h += '<h3>Argomenti</h3>';
-      n.argomenti.forEach(a=>{ const lab = refLabel(r, segs, a.rif, true); h += '<h4>'+esc(a.titolo)+(lab?' <span class="ref">('+esc(lab)+')</span>':'')+'</h4>'+(a.sintesi?'<p>'+esc(a.sintesi)+'</p>':'')+ul((a.punti||[]).map(p=>{ p = pt(p); const l = refLabel(r, segs, p.rif, false); return esc(p.testo)+(l?' <span class="ref">('+esc(l)+')</span>':''); })); });
-    }
-    if(n.citazioni && n.citazioni.length) h += '<h3>Citazioni del docente</h3>'+n.citazioni.map(c=>{ const l = refLabel(r, segs, c.rif, true); return '<p class="q">“'+esc(c.testo)+'”</p><p class="ref">'+esc(l)+(c.contesto?' — '+esc(c.contesto):'')+'</p>'; }).join('');
-    if(n.glossario && n.glossario.length) h += '<h3>Glossario</h3>'+ul(n.glossario.map(g=>'<b>'+esc(g.termine)+'</b>: '+esc(g.definizione)));
-    if(n.domande_ripasso && n.domande_ripasso.length) h += '<h3>Domande di ripasso</h3><ol>'+n.domande_ripasso.map(q=>'<li><b>'+esc(q.domanda)+'</b><br>'+esc(q.risposta)+'</li>').join('')+'</ol>';
-    if(n.da_approfondire && n.da_approfondire.length) h += '<h3>Da approfondire</h3>'+ul(n.da_approfondire.map(esc));
-    if(n.compiti_e_scadenze && n.compiti_e_scadenze.length) h += '<h3>Compiti e scadenze</h3>'+ul(n.compiti_e_scadenze.map(esc));
-    if(cfg.docTranscript){
-      h += '<h3>Trascrizione</h3>';
-      segs.forEach(sg=>{ const paras = toParagraphs(sg.transcript||''); const offs = paraOffsets(paras, sg.durationMs); h += '<h4>Parte '+(sg.idx+1)+'</h4>'+paras.map((p,k)=>'<p><span class="ref">[≈'+fmtClock(sg.startOffsetMs+offs[k])+']</span> '+esc(p)+'</p>').join(''); });
-    }
-  }
-  const gl = courseGlossary(courseId);
-  if(gl.length) h += '<h2>Glossario del corso</h2>'+ul(gl.map(g=>'<b>'+esc(g.termine)+'</b>: '+esc(g.definizione)+' <span class="ref">(lezione '+g.lezioni.join(', ')+')</span>'));
-  return h+'</body></html>';
+  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document '+NS+'><w:body>'+body.join('')+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  const sty = (id, name, sz, color, extra) => '<w:style w:type="paragraph" w:styleId="'+id+'"><w:name w:val="'+name+'"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="'+(extra||240)+'" w:after="120"/>'+(id.startsWith('Heading')?'<w:outlineLvl w:val="'+(Number(id.slice(7))-1)+'"/>':'')+'</w:pPr><w:rPr><w:b/><w:color w:val="'+color+'"/><w:sz w:val="'+sz+'"/></w:rPr></w:style>';
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:lang w:val="it-IT"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'+
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:rPr><w:color w:val="1E2A36"/></w:rPr></w:style>'+
+    sty('Title','Title',44,'123B4C',0)+sty('Heading1','heading 1',30,'123B4C',360)+sty('Heading2','heading 2',24,'1F6F8B',200)+'</w:styles>';
+  const files = [
+    { name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
+    { name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+    { name:'word/_rels/document.xml.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'+media.map((m,i)=>'<Relationship Id="rIdImg'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image'+(i+1)+'.png"/>').join('')+'</Relationships>' },
+    { name:'word/document.xml', data:doc },
+    { name:'word/styles.xml', data:styles },
+  ].concat(media.map((m,i)=>({ name:'word/media/image'+(i+1)+'.png', data:m })));
+  return { blob: makeZip(files), name: lessonDocName(rec) };
 }
-const docBusy = {};
-async function syncCourseDoc(courseId){
-  const html = await buildCourseDocHtml(courseId);
-  const name = 'Corso – '+courseName(courseId)+' (appunti Lezioni)';
-  const cs = getCS(courseId);
-  let res = cs.docId ? await driveUpload('PATCH', cs.docId, { name }, html) : null;
-  if(!res){
-    let folder = await ensureFolder();
-    res = await driveUpload('POST', null, { name, mimeType:'application/vnd.google-apps.document', parents:[folder] }, html);
-    if(!res){ cfg.driveFolderId = ''; saveCfg(); folder = await ensureFolder(); res = await driveUpload('POST', null, { name, mimeType:'application/vnd.google-apps.document', parents:[folder] }, html); }
-    if(!res) throw new Error('Google Drive non ha creato il documento.');
-  }
-  setCS(courseId, { docId:res.id, docUrl:res.webViewLink || ('https://docs.google.com/document/d/'+res.id+'/edit'), docAt:new Date().toISOString(), docPending:false, docError:null });
+function lessonDocName(rec){
+  const lessons = rec.courseId ? courseLessons(rec.courseId) : []; const num = lessons.findIndex(r=>r.id===rec.id)+1;
+  const d = new Date(lessonStart(rec) || rec.createdAt); const iso = d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  return (num ? 'L'+pad(num)+' - ' : '')+iso+' - '+safeName(rec.title).replace(/_/g,' ')+'.docx';
 }
-async function runDocSync(courseId, interactive){
-  if(!cfg.gClientId){ if(interactive) openSettings('google'); return; }
-  const tp = (interactive && !validToken()) ? requestToken() : null;     // chiamata subito, dentro il clic: niente popup bloccati
-  if(docBusy[courseId]) return;
-  docBusy[courseId] = true; refreshCourseUI(courseId);
+async function downloadLessonDoc(id){
+  const rec = await dbGet('recordings', id); if(!rec) return;
+  try{ const d = await buildLessonDocx(rec); downloadBlob(new Blob([d.blob],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}), d.name); }
+  catch(e){ console.error(e); alert('Non sono riuscito a creare il documento: '+(e.message||e)); }
+}
+async function downloadCourseFolder(courseId){
+  const lessons = courseLessons(courseId); if(!lessons.length) return;
+  const folder = 'Corso - '+safeName(courseName(courseId)).replace(/_/g,' ');
+  const btn = $('[data-action=dlCourseZip]'); if(btn){ btn.disabled = true; btn.textContent = 'Preparo la cartella…'; }
   try{
-    if(tp) await tp;
-    if(!validToken()){ setCS(courseId, { docPending:true }); }
-    else await syncCourseDoc(courseId);
-  }catch(e){ setCS(courseId, { docError:String(e.message||e) }); }
-  delete docBusy[courseId]; refreshCourseUI(courseId);
-}
-function docBoxHtml(courseId){
-  if(!courseId) return '';
-  const cs = getCS(courseId);
-  if(!cfg.gClientId) return '<div class="doc-bar"><span>📄 Google Documenti non collegato.</span><button class="btn btn-sm" data-action="openSettingsGoogle" type="button">Collega</button></div>';
-  if(docBusy[courseId]) return '<div class="doc-bar"><span class="spinner"></span><span>Aggiorno il documento Google del corso…</span></div>';
-  let h = '<div class="doc-bar"><span>📄 '+(cs.docAt ? 'Documento del corso aggiornato il '+new Date(cs.docAt).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : 'Documento del corso non ancora creato')+'</span>'+
-    (cs.docUrl ? '<a class="btn btn-sm" href="'+esc(cs.docUrl)+'" target="_blank" rel="noopener">Apri</a>' : '')+
-    '<button class="btn btn-sm btn-primary" data-action="syncDoc" data-cid="'+esc(courseId)+'" type="button">'+(cs.docId?'Aggiorna Google Doc':'Crea Google Doc')+'</button></div>';
-  if(cs.docPending && cs.docAt) h += '<p class="hint">Ci sono novità non ancora inserite nel documento.</p>';
-  if(cs.docError) h += '<p class="seg-err">'+esc(cs.docError)+'</p>';
-  return h;
+    const files = [];
+    for(const r of lessons){ const d = await buildLessonDocx(r); files.push({ name:folder+'/'+d.name, data:new Uint8Array(await d.blob.arrayBuffer()) }); }
+    const mg = courseMapSvg(courseId); if(mg) files.push({ name:folder+'/Mappa del corso.png', data:dataUrlBytes(await svgToPng(mg, 2)) });
+    downloadBlob(makeZip(files), folder+'.zip');
+  }catch(e){ console.error(e); alert('Non sono riuscito a creare la cartella: '+(e.message||e)); }
+  if(btn){ btn.disabled = false; btn.textContent = 'Scarica tutta la cartella (.zip)'; }
 }
 function refreshCourseUI(courseId){
   if(view.name==='course' && view.id===courseId) renderCourse();
-  else if(view.name==='detail'){ const box = $('#docInner'); if(box && box.dataset.cid===courseId) box.innerHTML = docBoxHtml(courseId); }
   renderLibrary();
 }
 
@@ -1389,7 +1343,9 @@ function renderCourse(){
   const lessons = courseLessons(id); const cs = getCS(id); const mg = courseMapSvg(id); const gl = courseGlossary(id);
   const withNotes = lessons.filter(r=>r.notes).length; const tot = lessons.reduce((a,r)=>a+(r.durationMs||0),0);
   let h = '<h1>'+esc(c.name)+'</h1><p class="sub">'+lessons.length+(lessons.length===1?' lezione':' lezioni')+' · '+fmtTime(tot)+' di registrazione · appunti pronti per '+withNotes+'</p>';
-  h += '<div class="card" id="docBox" data-cid="'+esc(id)+'">'+docBoxHtml(id)+'</div>';
+  h += '<div class="card"><h3>Cartella del corso</h3>'+(lessons.length ? '<p class="hint" style="margin-top:0;">Un documento Word per ogni lezione. Puoi scaricarli uno alla volta o tutti insieme in una cartella compressa.</p>'+
+    lessons.map((r,i)=>'<div class="lesson-row" style="cursor:default;"><span>📄 '+esc(lessonDocName(r))+'</span><button class="btn btn-sm" data-action="dlDoc" data-id="'+esc(r.id)+'" type="button">Scarica</button></div>').join('')+
+    '<button class="btn btn-primary" data-action="dlCourseZip" type="button" style="margin-top:12px;">Scarica tutta la cartella (.zip)</button>' : '<p class="empty">La cartella si riempie con le lezioni del corso.</p>')+'</div>';
   h += '<div class="card"><h3>Mappa del corso</h3><div class="det-actions">'+
     '<button class="btn btn-sm" data-action="courseMap" type="button"'+(withNotes&&!courseBusy[id]?'':' disabled')+'>'+(courseBusy[id]?'Aggiornamento…':'Aggiorna mappa')+'</button>'+
     (mg?'<button class="btn btn-sm" data-action="dlCourseMap" type="button">Scarica immagine</button>':'')+'</div>'+
@@ -1427,8 +1383,8 @@ const actions = {
   dlCourseMap: () => { const g = courseMapSvg(view.id); if(g) downloadGraphic(g, safeName('mappa_'+courseName(view.id))+'.png'); },
   dlMap: async () => { const r = await dbGet('recordings', view.id); downloadGraphic(lessonMap(r), safeName('mappa_'+r.title)+'.png'); },
   dlInfo: async () => { const r = await dbGet('recordings', view.id); downloadGraphic(infographicSvg(r, await getSegments(r.id)), safeName('infografica_'+r.title)+'.png'); },
-  syncDoc: (t) => runDocSync(t.dataset.cid, true),
-  openSettingsGoogle: () => openSettings('google'),
+  dlDoc: (t) => downloadLessonDoc(t.dataset.id || view.id),
+  dlCourseZip: () => downloadCourseFolder(view.id),
   quizStart: () => startQuiz(quizItems(view.id)),
   quizAgain: () => startQuiz(view.quiz.again),
   quizShow: () => { view.quiz.show = true; renderQuiz(); },
@@ -1451,15 +1407,6 @@ $('#view').addEventListener('change', async (e)=>{
   if(e.target.id==='recTitle' && sess){ sess.record.title = e.target.value.trim() || sess.record.title; sess.record.titleAuto = false; await dbPut('recordings', sess.record); renderLibrary(); }
 });
 $('#courseNav').addEventListener('click', (e)=>{ const li = e.target.closest('.lib-item'); if(!li) return; $('#sidebar').classList.remove('open'); showCourse(li.dataset.cid); });
-$('#gConnectBtn').addEventListener('click', ()=>{
-  const v = $('#gClientId').value.trim();
-  if(!/\.apps\.googleusercontent\.com$/.test(v)){ setStatus('gStatus','err','Il Client ID deve finire con “.apps.googleusercontent.com”.'); return; }
-  if(v !== cfg.gClientId){ cfg.gClientId = v; saveCfg(); tokenClient = null; initGis(); setStatus('gStatus','pend','Preparo l\'accesso… premi di nuovo tra un paio di secondi.'); return; }
-  if(!tokenClient){ initGis(); setStatus('gStatus','pend','Preparo l\'accesso… premi di nuovo tra un paio di secondi.'); return; }
-  setStatus('gStatus','pend','Si apre la finestra di Google…');
-  requestToken().then(()=>{ setStatus('gStatus','ok','✓ Account Google collegato'); renderLibrary(); if(view.name==='course') renderCourse(); })
-    .catch(err=>setStatus('gStatus','err','✗ '+(err.message||err)));
-});
 $('#libList').addEventListener('click', (e)=>{ const li = e.target.closest('.lib-item'); if(!li) return; $('#sidebar').classList.remove('open'); if(sess && sess.id===li.dataset.id) showRecordView(); else showDetail(li.dataset.id); });
 $('#newRecBtn').addEventListener('click', ()=>{ $('#sidebar').classList.remove('open'); if(sess) showRecordView(); else showHome(); });
 $('#searchInput').addEventListener('input', renderLibrary);
@@ -1475,8 +1422,7 @@ $('#settingsBackdrop').addEventListener('change', (e)=>{
   const t = e.target;
   if(['engineOrder','mode','language','transcribeModel','textModel','groqModel'].includes(t.id)){ cfg[t.id] = t.value.trim() || DEFAULTS[t.id]; saveCfg(); }
   else if(t.id==='chunkMin'){ let v = Number(t.value)||30; v = Math.min(55, Math.max(5, v)); cfg.chunkMin = v; t.value = v; saveCfg(); }
-  else if(t.id==='livePreview' || t.id==='autoOrganize' || t.id==='autoDoc' || t.id==='docTranscript'){ cfg[t.id] = t.checked; saveCfg(); }
-  else if(t.id==='gClientId'){ const v = t.value.trim(); if(v !== cfg.gClientId){ cfg.gClientId = v; saveCfg(); tokenClient = null; gToken = null; initGis(); } }
+  else if(t.id==='livePreview' || t.id==='autoOrganize'){ cfg[t.id] = t.checked; saveCfg(); }
   else if(t.classList.contains('c-name') || t.classList.contains('c-vocab')){
     const item = t.closest('.course-item'); const c = cfg.courses.find(x=>x.id===item.dataset.cid); if(!c) return;
     c.name = item.querySelector('.c-name').value.trim() || 'Corso senza nome';
@@ -1515,7 +1461,6 @@ async function recoverInterrupted(){
 async function init(){
   if(!window.indexedDB){ $('#view').innerHTML = '<div class="banner banner-warn">Questo browser non supporta l\'archiviazione locale necessaria. Usa Chrome o Edge.</div>'; return; }
   db = await openDb();
-  initGis();
   const recovered = await recoverInterrupted();
   await refreshRecordings();
   showHome();
