@@ -362,8 +362,59 @@ function showHome(){
       '<div class="tips"><b>Prima di iniziare</b><br>• Metti il dispositivo vicino al docente e tieni lo schermo acceso.<br>• Il browser chiederà il permesso del microfono.<br>• Non chiudere la scheda durante la lezione: se succede, al riavvio l\'audio già registrato viene recuperato.</div>'+
       '<button class="rec-start" data-action="startRec" type="button">● Avvia registrazione</button>'+
     '</div>'+
+    '<div class="card"><h3>Oppure importa un audio già registrato</h3>'+
+      '<p class="hint" style="margin-top:0;">Usa il titolo e il corso scelti qui sopra. Formati: mp3, m4a, wav, ogg, webm, mp4. Più file vengono trattati come parti successive della stessa lezione. Per file molto lunghi (oltre 1-2 ore) è meglio usare il computer.</p>'+
+      '<input type="file" id="importFile" accept="audio/*,video/mp4,video/webm,.m4a,.mp3,.wav,.ogg,.opus,.aac,.amr" multiple style="margin:10px 0;">'+
+      '<button class="btn btn-primary" data-action="importAudio" type="button" style="width:100%;">Importa e trascrivi</button>'+
+      '<p class="status pend" id="importStatus"></p>'+
+    '</div>'+
     (recordings.length?'':'<p class="empty">Quando avrai registrato delle lezioni le ritroverai nella colonna a sinistra, con trascrizione, appunti e audio.</p>');
   renderLibrary();
+}
+
+/* ================= IMPORTA AUDIO ESTERNO ================= */
+let importing = false;
+async function importAudioFiles(files, title, courseId){
+  if(importing || sess) return;
+  const list = Array.from(files).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  const st = (t, cls) => { const e=$('#importStatus'); if(e){ e.textContent=t; e.className='status '+(cls||'pend'); } };
+  if(!list.length){ st('Scegli prima uno o più file audio.','err'); return; }
+  importing = true;
+  const chunkSamples = Math.round(TEST('IMPORT_CHUNK_S', 12*60) * 16000);   // pezzi da 12 min: WAV 16 kHz < 25 MB (limite Groq)
+  const rec = { id:uid(), title, courseId, createdAt:new Date().toISOString(), status:'importing', mime:'audio/wav', durationMs:0, segCount:0, notes:null, searchText:'', imported:true };
+  await dbPut('recordings', rec); recordings.unshift(rec); renderLibrary();
+  let idx = 0, offset = 0;
+  try{
+    for(let f=0; f<list.length; f++){
+      const file = list[f];
+      st('Lettura di “'+file.name+'” ('+(f+1)+'/'+list.length+')…');
+      let audio;
+      try{
+        const ctx = new (window.AudioContext||window.webkitAudioContext)({ sampleRate:16000 });
+        audio = await ctx.decodeAudioData(await file.arrayBuffer()); try{ ctx.close(); }catch(e){}
+      }catch(e){ throw new Error('“'+file.name+'” non è leggibile dal browser (formato non supportato o file troppo grande).'); }
+      const n = audio.length, ch = audio.numberOfChannels, mono = new Float32Array(n);
+      for(let c=0;c<ch;c++){ const d = audio.getChannelData(c); for(let i=0;i<n;i++) mono[i] += d[i]/ch; }
+      for(let start=0; start<n; start+=chunkSamples){
+        const part = mono.subarray(start, Math.min(n, start+chunkSamples));
+        if(part.length < 16000) continue;                                   // scarta frammenti sotto 1 secondo
+        st('Preparazione parte '+(idx+1)+'…');
+        const blob = encodeWav(part, 16000); const key = rec.id+':'+idx; const dur = Math.round(part.length/16);
+        await dbPut('audio', { key, blob });
+        await dbPut('segments', { key, recId:rec.id, idx, mime:'audio/wav', startOffsetMs:offset, durationMs:dur, tstatus:'pending', transcript:'', previewText:'', engine:null, terror:null });
+        offset += dur; idx++; enqueue(key, null);
+        await sleep(0);
+      }
+    }
+    if(!idx) throw new Error('Nessun audio utilizzabile nei file scelti.');
+    rec.status = 'recorded'; rec.segCount = idx; rec.durationMs = offset; await dbPut('recordings', rec);
+    importing = false; await refreshRecordings(); showDetail(rec.id); checkAutoOrganize();
+  }catch(e){
+    importing = false;
+    if(!idx){ await dbDel('recordings', rec.id); recordings = recordings.filter(r=>r.id!==rec.id); }
+    else { rec.status='recorded'; rec.segCount=idx; rec.durationMs=offset; await dbPut('recordings', rec); }
+    renderLibrary(); st(String(e.message||e),'err');
+  }
 }
 
 /* ================= REGISTRAZIONE ================= */
@@ -607,7 +658,7 @@ function retrySegment(key, engine){ setSeg(key,{tstatus:'pending', terror:null})
 async function usePreview(key){ const sg=await dbGet('segments',key); if(!sg||!sg.previewText) return; await setSeg(key,{tstatus:'done', transcript:sg.previewText.trim(), engine:'preview', terror:null}); await refreshSearchText(sg.recId); checkAutoOrganize(); }
 async function downloadSegment(key){
   const sg = await dbGet('segments',key); const blob = await getBlob(key); if(!blob||!sg) return;
-  const rec = await dbGet('recordings', sg.recId); const ext = /mp4/.test(sg.mime)?'m4a':/ogg/.test(sg.mime)?'ogg':'webm';
+  const rec = await dbGet('recordings', sg.recId); const ext = /wav/.test(sg.mime)?'wav':/mp4/.test(sg.mime)?'m4a':/ogg/.test(sg.mime)?'ogg':'webm';
   downloadBlob(blob, safeName(rec && rec.title)+'_parte'+(sg.idx+1)+'.'+ext);
 }
 function downloadBlob(blob, name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),3000); }
@@ -701,7 +752,7 @@ async function transcribeGroq(sg, vocab){
   const blob = await getBlob(sg.key); if(!blob) throw new Error('Audio non trovato.');
   if(blob.size > 25*1024*1024) throw new Error('Groq: il file supera i 25 MB del piano gratuito. Riduci la durata dei pezzi nelle Impostazioni.');
   setNote(sg.key,'Invio a Whisper (Groq)…');
-  const ext = /mp4/.test(sg.mime)?'m4a':/ogg/.test(sg.mime)?'ogg':'webm';
+  const ext = /wav/.test(sg.mime)?'wav':/mp4/.test(sg.mime)?'m4a':/ogg/.test(sg.mime)?'ogg':'webm';
   const fd = new FormData();
   fd.append('file', blob, 'lezione.'+ext); fd.append('model', cfg.groqModel); fd.append('response_format','json'); fd.append('temperature','0');
   if(cfg.language!=='auto') fd.append('language', cfg.language.split('-')[0]);
@@ -959,6 +1010,7 @@ function renderCoursesList(){
 
 /* ================= EVENTI ================= */
 const actions = {
+  importAudio: () => importAudioFiles($('#importFile').files, ($('#newTitle').value||'').trim() || defaultTitle(), $('#newCourse').value),
   startRec: async () => { await startRecording(($('#newTitle').value||'').trim() || defaultTitle(), $('#newCourse').value); },
   pause: () => togglePause(), stop: () => stopRecording(),
   tab: (t) => { view.tab = t.dataset.tab; renderDetailAll(); },
@@ -1005,6 +1057,8 @@ $('#addCourseBtn').addEventListener('click', ()=>{ cfg.courses.push({ id:'c_'+Da
 
 /* ================= RECUPERO E AVVIO ================= */
 async function recoverInterrupted(){
+  const stuck = (await dbAll('recordings')).filter(r=>r.status==='importing');
+  for(const r of stuck){ const all = await getSegments(r.id); if(!all.length){ await dbDel('recordings', r.id); continue; } r.status='recorded'; r.segCount=all.length; r.durationMs=all.reduce((a,s)=>a+s.durationMs,0); await dbPut('recordings', r); }
   const recs = (await dbAll('recordings')).filter(r=>r.status==='recording'); if(!recs.length) return 0;
   const pieces = await dbAll('pieces'); const bySeg = {}; pieces.forEach(p=>{ (bySeg[p.seg] = bySeg[p.seg] || []).push(p); });
   for(const r of recs){
